@@ -20,6 +20,8 @@ import fnmatch
 import glob
 import gzip
 import hashlib
+import http.client
+import io
 import json
 import os
 import re
@@ -32,6 +34,8 @@ import tarfile
 import tempfile
 import time
 import types
+import urllib.request
+import zipfile
 import zlib
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
@@ -339,7 +343,7 @@ def usage() -> str:
     lines = [
         "Build a multi-boot SD card for the " + " or the ".join(f"{d.name} ({d.soc})" for d in devs) + ".",
         f"Usage: sudo python3 src/flash-dualboot.py [--device {'|'.join(d.key for d in devs)}] "
-        "--os LIST [--default OS] [--restore DIR] [--plan] [/dev/sdX]",
+        "--os LIST [--default OS] [--restore DIR] [--pmamber] [--plan] [/dev/sdX]",
         "       sudo python3 src/flash-dualboot.py --backup DIR [/dev/sdX]",
     ]
     for i, d in enumerate(devs):
@@ -358,6 +362,8 @@ def usage() -> str:
         "  --backup DIR   copy each OS's system and Wi-Fi settings (not saves) from a card built by",
         "             this script into DIR/<os>.tar.gz, then exit (read-only; no --os needed)",
         "  --restore DIR  put those settings back on the new card, for the --os that have one",
+        "  --pmamber  download the latest PortMaster release and install it in AmberELEC's roms/ports",
+        "             (only with amberelec in --os; needs an internet connection)",
         "The target defaults to /dev/sdb. ERASES THE WHOLE TARGET DEVICE.",
     ]
     return "\n".join(lines) + "\n"
@@ -365,7 +371,7 @@ def usage() -> str:
 
 def parse_args(argv: list) -> dict:
     opts = {"device": DEFAULT_DEVICE, "os": "", "default": "", "plan": False, "dev": "/dev/sdb",
-            "backup": "", "restore": ""}
+            "backup": "", "restore": "", "pmamber": False}
     valued = ("--device", "--os", "--default", "--backup", "--restore")
     args = list(argv)
     while args:
@@ -377,8 +383,8 @@ def parse_args(argv: list) -> dict:
             if not args:
                 die(f"{a} needs a value")
             opts[a[2:]] = args.pop(0)
-        elif a == "--plan":
-            opts["plan"] = True
+        elif a in ("--plan", "--pmamber"):
+            opts[a[2:]] = True
         elif a in ("-h", "--help"):
             print(usage(), end="")
             sys.exit(0)
@@ -394,6 +400,8 @@ class Choices:
 
     def __init__(self, opts: dict):
         self.plan = opts["plan"]
+        self.pmamber = opts["pmamber"]               # --pmamber: PortMaster on AmberELEC
+        self.portmaster = ("", b"")                  # its release tag and zip (preflight)
         self.restore = opts["restore"]               # --restore DIR (settings backup)
         self.dev = opts["dev"]                       # target block device
         key = opts["device"].lower()
@@ -418,6 +426,8 @@ class Choices:
                 die(f"{o} is a second {orig}: add {orig} to --os too")
             if self.sel(o) and not d.src[o]:
                 die(f"{o}: {d.images[o]} is not a usable {orig} image (its partitions are missing)")
+        if self.pmamber and not self.sel("amberelec"):
+            die("--pmamber installs PortMaster for AmberELEC: add amberelec to --os")
         max_os = len(d.keys) + 1
         if len(self.user_os) < 2:
             die(f"--os needs at least 2 of: {all_os}")
@@ -910,6 +920,13 @@ class AmberELEC(OS):
         if c.scr:
             with mounted(c, c.part("AMB_STOR"), "ext4", "ambstor") as stor:   # /storage
                 install_next(c, "amberelec", stor)
+
+    def prepare(self, c):
+        if c.pmamber:
+            tag, data = c.portmaster
+            log(f"AmberELEC: PortMaster {tag} -> roms/ports (p{c.n('AMB_ROMS')})")
+            with mounted(c, c.part("AMB_ROMS"), "exfat", "ambroms") as roms:
+                install_portmaster(data, f"{roms}/ports")
 
     def verify(self, c):
         check_label(c, "AMB_ROMS", "GAMES")
@@ -1727,6 +1744,9 @@ def show_plan(c: Choices):
     if c.restore:
         have = [o.name for o, _ in restore_archives(c)] if os.path.isdir(c.restore) else []
         print(f"Restore:  {', '.join(have) or 'nothing'} settings from {c.restore}")
+    if c.pmamber:
+        print(f"PortMaster: {c.portmaster[0] or 'latest release (downloaded on the real run)'} "
+              f"in AmberELEC's roms/ports (p{c.n('AMB_ROMS')})")
     print(f"Partitions on {c.dev} ({hsize(c.total)}):")
     for p in c.lay.parts:
         print(f"  {p.line()}")
@@ -1852,6 +1872,75 @@ def check_partuuid(c: Choices, role: str):
     want = c.partuuid(c.n(role))
     if blkid(c.part(role), "PARTUUID").lower() != want:
         die(f"PARTUUID of {c.part(role)} is not {want}")
+
+
+# ---------------------------------------------------------------------------- PortMaster
+PM_LATEST = "https://api.github.com/repos/PortsMaster/PortMaster-GUI/releases/latest"
+PM_ASSET = "PortMaster.zip"
+PM_MAX = 512 * MIB * S           # refuse an absurdly large zip (as downloaded, or unpacked)
+
+
+def fetch(url: str, limit: int) -> bytes:
+    if not url.startswith("https://"):
+        die(f"not an https URL: {url}")
+    try:
+        with urllib.request.urlopen(url, timeout=60) as r:
+            data = r.read(limit + 1)
+    except (OSError, http.client.HTTPException, ValueError) as e:
+        die(f"download failed: {url}: {e}")
+    if len(data) > limit:
+        die(f"{url} is larger than {limit} bytes")
+    return data
+
+
+def download_portmaster() -> tuple:
+    """(release tag, PortMaster.zip) of the latest PortMaster-GUI release, checked against
+    the SHA-256 GitHub lists for it."""
+    log("Downloading the latest PortMaster release")
+    try:
+        rel = json.loads(fetch(PM_LATEST, 8 * 1024 * 1024))
+        tag = rel["tag_name"]
+        asset = next(a for a in rel["assets"] if a["name"] == PM_ASSET)
+        url, digest = asset["browser_download_url"], asset.get("digest") or ""
+    except (ValueError, KeyError, TypeError, StopIteration):
+        die(f"no {PM_ASSET} in the latest PortMaster release ({PM_LATEST})")
+    data = fetch(url, PM_MAX)
+    if digest != "sha256:" + hashlib.sha256(data).hexdigest():
+        die(f"{url}: SHA-256 is not the one GitHub lists ({digest or 'none'})")
+    check_portmaster(data)
+    print(f"PortMaster {tag}: {len(data)} bytes, SHA-256 OK")
+    return tag, data
+
+
+def check_portmaster(data: bytes):
+    """Only plain files and folders under PortMaster/, and the launcher is there."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            infos = z.infolist()
+            if sum(i.file_size for i in infos) > PM_MAX:
+                die(f"{PM_ASSET} is too large unpacked")
+            if z.testzip():
+                die(f"{PM_ASSET} is damaged")
+    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError) as e:
+        die(f"{PM_ASSET}: {e}")
+    for i in infos:
+        parts = i.filename.rstrip("/").split("/")
+        if parts[0] != "PortMaster" or ".." in parts or "" in parts or "\\" in i.filename \
+                or stat.S_IFMT(i.external_attr >> 16) not in (0, stat.S_IFREG, stat.S_IFDIR):
+            die(f"{PM_ASSET}: unexpected entry {i.filename}")
+    names = {i.filename for i in infos}
+    for f in ("PortMaster/PortMaster.sh", "PortMaster/control.txt", "PortMaster/pugwash"):
+        if f not in names:
+            die(f"{PM_ASSET}: {f} is missing (has PortMaster's layout changed?)")
+
+
+def install_portmaster(data: bytes, ports: str):
+    """What PortMaster's own installer does on AmberELEC (controlfolder /roms/ports): unzip
+    there and move the launcher out of the folder, next to the ports."""
+    os.makedirs(ports, exist_ok=True)
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        z.extractall(ports)
+    os.replace(f"{ports}/PortMaster/PortMaster.sh", f"{ports}/PortMaster.sh")
 
 
 # ---------------------------------------------------------------------------- settings
@@ -2047,6 +2136,8 @@ def preflight(c: Choices):
     if not 32 * 1000**3 <= size < 2 * 1024**4:
         die(f"{c.dev} is {size} bytes, expected an SD card of 32GB to 2TiB")
     c.total = int(output(["blockdev", "--getsz", c.dev]))
+    if c.pmamber:                                  # last: the other checks need no network
+        c.portmaster = download_portmaster()
 
 
 def check_card(dev: str):
@@ -2286,6 +2377,8 @@ def main(argv: list):
     sys.stdout.reconfigure(line_buffering=True)   # keep our output in order with the tools'
     opts = parse_args(argv)
     if opts["backup"]:
+        if opts["pmamber"]:
+            die("--pmamber only works when building a card, not with --backup")
         backup(opts["dev"], os.path.abspath(opts["backup"]))
         return
     c = Choices(opts)

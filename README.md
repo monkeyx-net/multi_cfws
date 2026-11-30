@@ -51,6 +51,12 @@ table, get:
 
 `--plan` prints the mapping for your card.
 
+## PortMaster on AmberELEC
+
+`--pmamber` downloads the latest PortMaster and installs it in AmberELEC's `roms/ports`. It
+only works with `amberelec` in `--os`
+([details](https://github.com/monkeyx-net/multi_cfws/wiki/G350#portmaster-on-amberelec---pmamber)).
+
 ## Keeping settings
 
 `--backup DIR` copies each OS's system and Wi-Fi settings (not saves or ROMs) off a card,
@@ -70,7 +76,8 @@ sudo python3 src/flash-dualboot.py --os amberelec,darkos,mustardos --restore bac
 - **RGB30:** dArkOS, knulli and ROCKNIX tested; ArkOS untested.
 - **RG CubeXX:** knulli and MustardOS tested; ROCKNIX tested on Vol+ with default knulli. On
   these cards ROCKNIX must not be updated.
-- **Untested on a device:** the L1/R1/L2 keys, `multiboot-next`, and backup/restore on a real card.
+- **Untested on a device:** the L1/R1/L2 keys, `multiboot-next`, `--pmamber`, and
+  backup/restore on a real card.
 
 ## More
 

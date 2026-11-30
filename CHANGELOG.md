@@ -4,6 +4,12 @@ Newest first. Not every version has a git tag; those before V0.6.1 were numbered
 afterwards. Trivial commits (link fixes, formatting, notes only) are left out. Test
 results are as of each commit.
 
+## V0.6.3 (2026-11-30)
+
+- **PortMaster on AmberELEC** (`--pmamber`): downloads the latest PortMaster release and
+  installs it in AmberELEC's `roms/ports`. Only valid with `amberelec` in `--os`. The
+  download and install steps are tested; PortMaster on a device is not.
+
 ## V0.6.2 (2026-11-30)
 
 - **Two knulli versions on one card** (`71cd800`; `knulli2`, G350 and RGB30): a second knulli with

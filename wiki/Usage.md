@@ -3,7 +3,7 @@
 `src/flash-dualboot.py` needs Python 3.8 or newer (standard library only).
 
 ```sh
-sudo python3 src/flash-dualboot.py [--device g350|cubexx|rgb30] --os LIST [--default OS] [--restore DIR] [--plan] [/dev/sdX]
+sudo python3 src/flash-dualboot.py [--device g350|cubexx|rgb30] --os LIST [--default OS] [--restore DIR] [--pmamber] [--plan] [/dev/sdX]
 sudo python3 src/flash-dualboot.py --backup DIR [/dev/sdX]
 
 sudo python3 src/flash-dualboot.py --os amberelec,darkos,mustardos /dev/sdb   # G350, dArkOS default
@@ -25,6 +25,8 @@ sudo IMGDIR=/path/to/images python3 src/flash-dualboot.py --os darkos,mustardos 
   dArkOS if selected, otherwise the first OS listed in `--os`.
 - `--plan`: print the key mapping, partition layout, sfdisk script and generated
   `boot.ini` / `boot.cmd` files or CubeXX env variables (and `multiboot-next`), then exit without touching anything. The target defaults to `/dev/sdb`.
+- `--pmamber`: install the latest PortMaster for AmberELEC, see
+  [PortMaster on AmberELEC](G350#portmaster-on-amberelec---pmamber). Needs `amberelec` in `--os`.
 - `--backup DIR` / `--restore DIR`: keep each OS's settings across a rebuild, see
   [Settings backup](Settings-backup).
 

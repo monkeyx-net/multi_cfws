@@ -318,6 +318,17 @@ the GPT layout below then replaced that).
 - Backup tells the copies apart by the label of the partition before SHARE
   (`Settings.prev_label`). Untested on a device.
 
+## PortMaster (`--pmamber`)
+
+- `Choices` requires `amberelec`. `download_portmaster` runs at the end of `preflight`
+  (before erasing; `--plan` uses no network): `releases/latest` from the GitHub API, the
+  `PortMaster.zip` asset checked against its `digest`, then `check_portmaster` (only plain
+  files under `PortMaster/`). `AmberELEC.prepare` unpacks it to `ports/` on `AMB_ROMS` and
+  moves `PortMaster.sh` up, as PortMaster's installer does there (checked in its
+  2026.11.17 `installer.sh`; AmberELEC's `/roms` is `/storage/roms`, `/portmaster` points
+  to `/roms/ports/PortMaster`; its `autostart.sh` copies its own ports to `homebrew`).
+- Not tested on a device.
+
 ## Boot scripts
 
 - The shared p1 boot.ini / boot.cmd is generated (`boot_config`: `boot_ini_g350`,
