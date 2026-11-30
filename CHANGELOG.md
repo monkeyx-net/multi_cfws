@@ -1,14 +1,17 @@
 # Changelog
 
-Newest first, by date; the project has no version numbers. Trivial commits (link fixes,
-formatting, notes only) are left out. Test results are as of each commit.
+Newest first. Versions before V0.6.1 were numbered afterwards and have no git tag. Trivial
+commits (link fixes, formatting, notes only) are left out. Test results are as of each
+commit.
 
-## 2026-11-30
+## V0.6.1 (2026-11-30)
 
+- **Wiki and changelog** (`27f5ce0`): the README is now a short overview; the details and
+  the partition diagrams moved to `wiki/`. Added this changelog.
 - **Readable partition diagrams** (`ca62421`): each diagram is now two columns, with the
   partitions in tables, so `docs/partition-layouts.md` works on small screens.
 
-## 2026-11-28
+## V0.6.0 (2026-11-28)
 
 - **Partition diagrams** (`d1da3ea`): added `docs/partition-layouts.md`, showing each
   device's full card and which key boots what.
@@ -16,7 +19,7 @@ formatting, notes only) are left out. Test results are as of each commit.
   Wi-Fi settings (not saves or ROMs) and `--restore DIR` puts them on a rebuilt card. Not
   yet run on a real card. On the G350, the sixth OS moves from L1+R1 to **L2**.
 
-## 2026-11-27
+## V0.5.0 (2026-11-27)
 
 - **Up to 6 OSes per card** (`6c4fe64`): extra keys (L1, R1, L1+R1) allow 6 OSes on the G350
   and 4 on the RGB30 (L1); the new keys are untested. The script now checks, before erasing
@@ -25,7 +28,7 @@ formatting, notes only) are left out. Test results are as of each commit.
 - **New image releases without edits** (`77d7306`): images are found by pattern (newest file
   wins) and partition positions are read from the image itself.
 
-## 2026-11-25
+## V0.4.0 (2026-11-25)
 
 - **ROCKNIX on the RG CubeXX** (`4bb8f13`): the vendor U-Boot starts ROCKNIX's mainline
   kernel, so a card can hold knulli, MustardOS and ROCKNIX. Tested on Vol+. ROCKNIX updates
@@ -37,17 +40,17 @@ formatting, notes only) are left out. Test results are as of each commit.
 - **RG CubeXX support** (`ae35b6a`): knulli + MustardOS cards, with the OS choice in the
   vendor U-Boot's environment and a 16-entry GPT that the boot firmware doesn't overwrite.
 
-## 2026-11-24
+## V0.3.0 (2026-11-24)
 
 - **Device data in JSON** (`ac3c56b`): per-device values moved to `src/devices/` and boot
   commands to `src/boot/`, so a new device needs a JSON file and a layout function.
 
-## 2026-11-17
+## V0.2.1 (2026-11-17)
 
 - **Newer dArkOS images** (`49ad2bf`): updated the image names. On the RGB30, kernel
   messages no longer cover dArkOS's welcome text.
 
-## 2026-11-11
+## V0.2.0 (2026-11-11)
 
 - **Untested warnings per boot mode** (`0c8980e`): `--plan` warns about the boot mode an OS
   is untested in. ArkOS confirmed booting on a G350 with dArkOS's U-Boot.
@@ -63,7 +66,7 @@ formatting, notes only) are left out. Test results are as of each commit.
 - **Python port** (`7ce6546`): added `flash-dualboot.py`, with the same options and `--plan`
   output as the bash script.
 
-## 2026-11-10
+## V0.1.0 (2026-11-10)
 
 - **RGB30 support, and ROCKNIX on the G350** (`5b33c29`): `--device rgb30` builds dArkOS,
   knulli and ROCKNIX cards. G350 cards with ROCKNIX use ROCKNIX's U-Boot, because its
