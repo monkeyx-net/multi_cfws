@@ -3,11 +3,11 @@
 A single script that builds a multi-boot SD card with 2 or 3 of the stock images
 for one device (3 at most: no key, Vol- and Vol+):
 
-| Device | OSes you can pick (`--os`) | Image that is **always** needed |
-|---|---|---|
-| **G350** (`--device g350`, the default) | `amberelec arkos darkos knulli mustardos rocknix` | **dArkOS G350**, even without `darkos` in `--os`. With `rocknix`: **ROCKNIX** instead |
-| **RGB30** (`--device rgb30`, see [RGB30](#rgb30)) | `arkos darkos knulli rocknix` | **knulli**, even without `knulli` in `--os` |
-| **RG CubeXX** (`--device cubexx`, see [RG CubeXX](#rg-cubexx-h700); ROCKNIX tested on Vol+) | `knulli mustardos rocknix` | **knulli**, even without `knulli` in `--os` |
+| Device                                                                                      | OSes you can pick (`--os`)                        | Image that is **always** needed                                                       |
+| ------------------------------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| **G350** (`--device g350`, the default)                                                     | `amberelec arkos darkos knulli mustardos rocknix` | **dArkOS G350**, even without `darkos` in `--os`. With `rocknix`: **ROCKNIX** instead |
+| **RGB30** (`--device rgb30`, see [RGB30](#rgb30))                                           | `arkos darkos knulli rocknix`                     | **knulli**, even without `knulli` in `--os`                                           |
+| **RG CubeXX** (`--device cubexx`, see [RG CubeXX](#rg-cubexx-h700); ROCKNIX tested on Vol+) | `knulli mustardos rocknix`                        | **knulli**, even without `knulli` in `--os`                                           |
 
 The card's U-Boot is copied from that image. It must be in `img/` even if you don't
 install that OS. The script stops before touching the card if it is missing, and
@@ -41,9 +41,9 @@ the real run, which stops with an error rather than build a card that won't boot
 Hold a key at power-on to pick the OS. With `--os amberelec,darkos,mustardos`
 and the default settings:
 
-| Key | OS |
-|---|---|
-| none | dArkOS |
+| Key  | OS        |
+| ---- | --------- |
+| none | dArkOS    |
 | Vol- | AmberELEC |
 | Vol+ | MustardOS |
 
@@ -52,10 +52,10 @@ in the fixed order AmberELEC, ArkOS, dArkOS, knulli, MustardOS, ROCKNIX, get Vol
 then Vol+, and on cards with more OSes the next keys:
 
 | Device | OSes per card | Keys after Vol-/Vol+ |
-|---|---|---|
-| G350 | 2–6 | L1, R1, then L2 |
-| RGB30 | 2–4 | L1 |
-| CubeXX | 2–3 | none |
+| ------ | ------------- | -------------------- |
+| G350   | 2–6           | L1, R1, then L2      |
+| RGB30  | 2–4           | L1                   |
+| CubeXX | 2–3           | none                 |
 
 So all 6 G350 images fit on one card, and all 4 RGB30 images. The script prints the
 mapping before it asks for confirmation. More OSes need a bigger card: each OS's ROM
@@ -78,11 +78,11 @@ multiboot-next --clear                # cancel it
 It needs root and does not reboot by itself. The OS names are the `--os` names. The
 script installs it on every OS of the card, here (`--plan` prints the list too):
 
-| OS | Path |
-|---|---|
-| ArkOS, dArkOS, MustardOS | `/usr/local/bin/multiboot-next` |
-| AmberELEC, ROCKNIX | `/storage/bin/multiboot-next` |
-| knulli | `/userdata/multiboot-next` (exFAT: run it with `sh /userdata/multiboot-next`) |
+| OS                       | Path                                                                          |
+| ------------------------ | ----------------------------------------------------------------------------- |
+| ArkOS, dArkOS, MustardOS | `/usr/local/bin/multiboot-next`                                               |
+| AmberELEC, ROCKNIX       | `/storage/bin/multiboot-next`                                                 |
+| knulli                   | `/userdata/multiboot-next` (exFAT: run it with `sh /userdata/multiboot-next`) |
 
 How it works: it writes `next=<os>` (one line, LF) to `nextboot.txt` on the partition
 holding `boot.scr` (p1 on the G350, `BOOTSEL` on the RGB30), which it finds by its fixed
@@ -107,18 +107,18 @@ copy as `src/boot.ini.generated`.
 
 Layout with AmberELEC, dArkOS and MustardOS:
 
-| # | Size | Contents |
-|---|---|---|
-| raw | 16M | U-Boot (sectors 64–32767, taken from the dArkOS G350 image) |
-| p1 | 2G | FAT32 `AMBRELC`: AmberELEC KERNEL/SYSTEM + shared `boot.ini` |
-| p2 | 8G | ext4 `STORAGE`: AmberELEC `/storage` |
-| p3 | 9G | exFAT `GAMES`: AmberELEC ROMs (`/storage/roms`) |
-| p4 | | extended |
-| p5 | 9G | exFAT `EASYROMS`: dArkOS ROMs (`/roms`) |
-| p6 | 100M | FAT `BOOT`: dArkOS `/boot` |
-| p7 | 12G | btrfs `ROOTFS`: dArkOS root (`root=PARTUUID=5a3c9e71-07`) |
-| p8 | 512M | FAT `BOOT`: MustardOS kernel + dtbs (`/mnt/boot`) |
-| p9 | 8G | ext4 `ROOTFS`: MustardOS root (`root=PARTUUID=5a3c9e71-09`) |
+| #   | Size         | Contents                                                                     |
+| --- | ------------ | ---------------------------------------------------------------------------- |
+| raw | 16M          | U-Boot (sectors 64–32767, taken from the dArkOS G350 image)                  |
+| p1  | 2G           | FAT32 `AMBRELC`: AmberELEC KERNEL/SYSTEM + shared `boot.ini`                 |
+| p2  | 8G           | ext4 `STORAGE`: AmberELEC `/storage`                                         |
+| p3  | 9G           | exFAT `GAMES`: AmberELEC ROMs (`/storage/roms`)                              |
+| p4  |              | extended                                                                     |
+| p5  | 9G           | exFAT `EASYROMS`: dArkOS ROMs (`/roms`)                                      |
+| p6  | 100M         | FAT `BOOT`: dArkOS `/boot`                                                   |
+| p7  | 12G          | btrfs `ROOTFS`: dArkOS root (`root=PARTUUID=5a3c9e71-07`)                    |
+| p8  | 512M         | FAT `BOOT`: MustardOS kernel + dtbs (`/mnt/boot`)                            |
+| p9  | 8G           | ext4 `ROOTFS`: MustardOS root (`root=PARTUUID=5a3c9e71-09`)                  |
 | p10 | rest (~9.2G) | exFAT `ROMS`: MustardOS ROMs (`/mnt/mmc`). **Must stay the last partition.** |
 
 The space left after the system partitions is split equally between the ROM
@@ -220,7 +220,7 @@ of which helped: `gpio set 15` in `boot.ini`; starting PWM0 at 100% duty with `m
 same plus switching the pin to PWM0 (vibration that never stopped); PWM0 disabled in
 knulli's dtb (vibration that never stopped).
 
-As on the RGB30, knulli takes the *next* partition as `/userdata`, single digit only,
+As on the RGB30, knulli takes the _next_ partition as `/userdata`, single digit only,
 so it is always the first logical pair, **p5/p6**. The image's 512M ext4 data partition
 is not copied: the script creates an exFAT `SHARE` and sets `autoresize=false` in
 `knulli-boot.conf`.
@@ -295,10 +295,10 @@ so check the first dArkOS boot on a freshly built card.
 
 With `--device rgb30 --os darkos,knulli,rocknix` and the default settings:
 
-| Key | OS |
-|---|---|
-| none | dArkOS |
-| Vol- | knulli |
+| Key  | OS      |
+| ---- | ------- |
+| none | dArkOS  |
+| Vol- | knulli  |
 | Vol+ | ROCKNIX |
 
 Keys are handed out as on the G350, in the fixed order ArkOS, dArkOS, knulli, ROCKNIX.
@@ -331,18 +331,18 @@ active low, `bias-pull-up` in the dtb). So `boot.scr`:
 
 The card is **GPT** (the G350 card is MBR). Layout with all three OSes:
 
-| # | Size | Contents |
-|---|---|---|
-| raw | 16M | U-Boot (sectors 64–32767, taken from the knulli image) |
-| p1 | 4G | FAT `KNULLI`: knulli boot + squashfs |
-| p2 | 10.7G | exFAT `SHARE`: knulli `/userdata` (ROMs, BIOS, saves) |
-| p3 | 100M | FAT `dArkOS_Fat`: dArkOS `/boot` |
-| p4 | 12G | btrfs `ROOTFS`: dArkOS root |
-| p5 | 10.7G | exFAT `EASYROMS`: dArkOS ROMs (`/roms`) |
-| p6 | 64M | FAT32 `BOOTSEL`: `boot.scr` + `boot.cmd` (bootable) |
-| p7 | 2G | FAT `ROCKNIX`: ROCKNIX KERNEL/SYSTEM |
-| p8 | 8G | ext4 `STORAGE`: ROCKNIX `/storage` |
-| p9 | 10.7G | exFAT `GAMES`: ROCKNIX ROMs (`/storage/roms`) |
+| #   | Size  | Contents                                               |
+| --- | ----- | ------------------------------------------------------ |
+| raw | 16M   | U-Boot (sectors 64–32767, taken from the knulli image) |
+| p1  | 4G    | FAT `KNULLI`: knulli boot + squashfs                   |
+| p2  | 10.7G | exFAT `SHARE`: knulli `/userdata` (ROMs, BIOS, saves)  |
+| p3  | 100M  | FAT `dArkOS_Fat`: dArkOS `/boot`                       |
+| p4  | 12G   | btrfs `ROOTFS`: dArkOS root                            |
+| p5  | 10.7G | exFAT `EASYROMS`: dArkOS ROMs (`/roms`)                |
+| p6  | 64M   | FAT32 `BOOTSEL`: `boot.scr` + `boot.cmd` (bootable)    |
+| p7  | 2G    | FAT `ROCKNIX`: ROCKNIX KERNEL/SYSTEM                   |
+| p8  | 8G    | ext4 `STORAGE`: ROCKNIX `/storage`                     |
+| p9  | 10.7G | exFAT `GAMES`: ROCKNIX ROMs (`/storage/roms`)          |
 
 With two OSes: dArkOS + knulli is p1–p6 as above; dArkOS + ROCKNIX is
 p1 `BOOTSEL`, p2 ROCKNIX `GAMES`, p3–p5 dArkOS, p6/p7 ROCKNIX; knulli + ROCKNIX is
@@ -358,7 +358,7 @@ What each OS needs, and what the script does about it:
   the name, so `booti` gets its size. The script does the same first-boot work as on
   the G350 (EASYROMS, `roms.tar`, themes, `fstab.exfat` as `/etc/fstab`, disables
   `firstboot.service`).
-- **knulli** finds its boot partition by `label=KNULLI` and takes the *next*
+- **knulli** finds its boot partition by `label=KNULLI` and takes the _next_
   partition as `/userdata` (`knulli-part`, single digit only), so it gets p1/p2. Its
   first boot would run `parted resizepart <share> 100%` and reformat the share
   (`autoresize=true` in `knulli-boot.conf`). The script sets `autoresize=false`
@@ -501,8 +501,8 @@ done
 
 Look at the `vdd-dram` line (the stock kernel may name it differently, e.g. `dcdc3`):
 
-| `vdd-dram` voltage | Image |
-|---|---|
+| `vdd-dram` voltage | Image                       |
+| ------------------ | --------------------------- |
 | 1100000 µV (1.1 V) | `ROCKNIX-H700…-DDR4.img.gz` |
 | 1200000 µV (1.2 V) | `ROCKNIX-H700…-DDR3.img.gz` |
 
@@ -586,13 +586,13 @@ sudo python3 src/flash-dualboot.py --os ... --restore backups/2026-11-28 /dev/sd
   version stamps, first-boot flags, machine ids and partition numbers are never backed up.
   Restore onto the same device: settings files differ between devices.
 
-| OS | What is kept | Wi-Fi |
-|---|---|---|
-| AmberELEC | `distribution.conf`, EmulationStation settings and input, Bluetooth, timezone | connman networks |
-| ArkOS, dArkOS | what its own *Backup Settings* keeps, minus RetroArch/Kodi/savestates: EmulationStation settings and collections, its `~/.config` option flags, timezone, mupen64plus/drastic config, volume, brightness | NetworkManager connections |
-| knulli | `knulli.conf`, EmulationStation settings and input, Bluetooth pairings | from `knulli.conf`, also copied to `knulli-boot.conf` so it connects on the first boot |
-| MustardOS | `/opt/muos/config` (without version, boot and device state) | the current network, as a `wifi.conf` its first boot imports (it formats ROMS, losing the other saved profiles) |
-| ROCKNIX | `system.cfg`, EmulationStation settings and input, Bluetooth, timezone | NetworkManager / iwd connections |
+| OS            | What is kept                                                                                                                                                                                             | Wi-Fi                                                                                                           |
+| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| AmberELEC     | `distribution.conf`, EmulationStation settings and input, Bluetooth, timezone                                                                                                                            | connman networks                                                                                                |
+| ArkOS, dArkOS | what its own _Backup Settings_ keeps, minus RetroArch/Kodi/savestates: EmulationStation settings and collections, its `~/.config` option flags, timezone, mupen64plus/drastic config, volume, brightness | NetworkManager connections                                                                                      |
+| knulli        | `knulli.conf`, EmulationStation settings and input, Bluetooth pairings                                                                                                                                   | from `knulli.conf`, also copied to `knulli-boot.conf` so it connects on the first boot                          |
+| MustardOS     | `/opt/muos/config` (without version, boot and device state)                                                                                                                                              | the current network, as a `wifi.conf` its first boot imports (it formats ROMS, losing the other saved profiles) |
+| ROCKNIX       | `system.cfg`, EmulationStation settings and input, Bluetooth, timezone                                                                                                                                   | NetworkManager / iwd connections                                                                                |
 
 Tested only on directories standing in for the partitions, not yet on a card.
 
@@ -620,27 +620,27 @@ sudo pacman -Syu --needed util-linux e2fsprogs btrfs-progs exfatprogs dosfstools
   squashfs-tools uboot-tools parted systemd tar coreutils python
 ```
 
-| Tool | Ubuntu package | Arch package |
-| --- | --- | --- |
-| `sfdisk` | `fdisk` | `util-linux` |
-| `wipefs`, `blockdev`, `lsblk`, `findmnt`, `mount` | `util-linux` | `util-linux` |
-| `eject` | `eject` | `util-linux` |
-| `e2fsck`, `resize2fs`, `debugfs`, `dumpe2fs` | `e2fsprogs` | `e2fsprogs` |
-| `btrfs` | `btrfs-progs` | `btrfs-progs` |
-| `mkfs.exfat` | `exfatprogs` | `exfatprogs` |
-| `mkfs.vfat`, `fatlabel` | `dosfstools` | `dosfstools` |
-| `unsquashfs` | `squashfs-tools` | `squashfs-tools` |
-| `mkimage` | `u-boot-tools` | `uboot-tools` |
-| `partprobe` | `parted` | `parted` |
-| `udevadm` | `udev` | `systemd` |
-| `dd`, `tar` | `coreutils`, `tar` | `coreutils`, `tar` |
+| Tool                                              | Ubuntu package     | Arch package       |
+| ------------------------------------------------- | ------------------ | ------------------ |
+| `sfdisk`                                          | `fdisk`            | `util-linux`       |
+| `wipefs`, `blockdev`, `lsblk`, `findmnt`, `mount` | `util-linux`       | `util-linux`       |
+| `eject`                                           | `eject`            | `util-linux`       |
+| `e2fsck`, `resize2fs`, `debugfs`, `dumpe2fs`      | `e2fsprogs`        | `e2fsprogs`        |
+| `btrfs`                                           | `btrfs-progs`      | `btrfs-progs`      |
+| `mkfs.exfat`                                      | `exfatprogs`       | `exfatprogs`       |
+| `mkfs.vfat`, `fatlabel`                           | `dosfstools`       | `dosfstools`       |
+| `unsquashfs`                                      | `squashfs-tools`   | `squashfs-tools`   |
+| `mkimage`                                         | `u-boot-tools`     | `uboot-tools`      |
+| `partprobe`                                       | `parted`           | `parted`           |
+| `udevadm`                                         | `udev`             | `systemd`          |
+| `dd`, `tar`                                       | `coreutils`, `tar` | `coreutils`, `tar` |
 
 Most of these are already installed on a desktop system; the ones usually missing
 are `btrfs-progs`, `exfatprogs`, `squashfs-tools` and `u-boot-tools`.
 
 ## Files
 
-- `docs/partition-layouts.md`: diagrams (Mermaid) of each device's full card: partitions, which OS owns them, which key boots what
+- [`docs/partition-layouts.md`]: diagrams (Mermaid) of each device's full card: partitions, which OS owns them, which key boots what
 - `src/flash-dualboot.py`: builds the card (see Usage); one class per OS
 - `src/devices/<device>.json`: per-device data: image file names (with `*`), the
   partitions copied from each image (by partition number), dtbs, key pins, filesystem UUIDs, which U-Boot is used
