@@ -94,6 +94,11 @@ What each OS needs, and what the script does about it:
   `/storage/.config` from the image's `/usr/config` (what ROCKNIX does on first boot)
   and sets `system.gamesdevice=/dev/disk/by-partuuid/<GUID>` (its `GAMES`).
 
+## Two knulli versions
+
+`knulli2` adds a second knulli with separate ROMs, see
+[Two knulli versions](G350#two-knulli-versions-knulli2).
+
 ## Notes
 
 - **mkimage** (`uboot-tools`) is needed to compile `boot.scr`, and `unsquashfs`

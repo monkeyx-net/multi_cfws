@@ -7,10 +7,6 @@ the G350 (RK3326; dArkOS, AmberELEC, ArkOS, knulli, MustardOS, ROCKNIX; the defa
 RGB30 (RK3566; dArkOS, ArkOS, knulli, ROCKNIX) or the RG CubeXX (H700; knulli, MustardOS, ROCKNIX). Everything lives in `src/`: `flash-dualboot.py` (Python 3.8+,
 standard library only), one JSON file per device (`devices/`), the boot command templates
 (`boot/`), its three G350 boot.ini templates and the `multiboot-next` template.
-User-facing documentation: `README.md` is a short overview, the details are in `wiki/`
-(source of the GitHub wiki, published by copying it to the `multi_cfws.wiki` repo; links
-between pages have no `.md`), with the diagrams in `wiki/Partition-layouts.md`. Keep
-both in sync when the layout, CLI or key mapping change.
 
 `flash-dualboot.py` reads top to bottom in the order things happen: settings, choices,
 layout, per-OS code, boot script, plan, flash. Per-device data (images, U-Boot source
@@ -27,6 +23,25 @@ The ROM partition sizes come from a dry run of the layout function (`Layout` wit
 `src/boot/<os>.<bootmode>.cmd` (`@BOOTX@`/`@ROOT@`/`@ROOT_PU@`/`@DTB@` placeholders) and the
 key-reading blocks in `src/boot/keys.<bootmode>.cmd`. Partition numbers are
 `c.n("DRK_BOOT")` etc.
+
+## Documentation: update with every change
+
+Every change to behaviour, CLI, layout, keys, supported OSes/devices, files or test status
+must update the docs in the same change, before reporting it as done:
+
+- `README.md`: short overview only (devices, quick start, keys, status). Details go in the wiki.
+- `CHANGELOG.md`: an entry under `## Unreleased` at the top (create it if missing), saying
+  what changed for the user and whether it was tested on a device. Skip trivial changes
+  (typos, formatting). At a release the heading becomes `## Vx.y.z (date)`; only the user
+  decides on versions and tags.
+- `wiki/`: the pages the change affects, including `Partition-layouts.md` (diagrams and
+  tables, checked against `--plan`), `Files.md` for new files, and `Home.md` + `_Sidebar.md`
+  for new pages. Links between pages have no `.md`.
+- `CLAUDE.md`: new constraints and what was tested.
+
+`.github/workflows/wiki.yml` mirrors `wiki/` to the GitHub wiki on every push to `main`
+(overwriting edits made on the website), so never edit the wiki directly. State in the final
+report which docs were updated, or why none needed it.
 
 ## Testing without a card
 
@@ -98,7 +113,7 @@ Vol- AmberELEC, Vol+ MustardOS.
   (ARKBOOT, root, ARKROMS), ROCKNIX (BOOT, STORAGE, GAMES), then MustardOS (BOOT,
   ROOTFS, ROMS).
 - **knulli (G350) must be p5/p6**: `knulli-part` takes the share as boot partition + 1
-  and parses one digit only (`layout_g350` checks it). Vendor 4.4 kernel as a uImage
+  and parses one digit only (`check_knulli_parts`). Vendor 4.4 kernel as a uImage
   (`bootm`); the uImage is loaded at `0x03000000`, not knulli's `0x02000000`, because
   `bootm` copies it to `0x01080000` and mainline U-Boot refuses overlapping copies. Boots
   in `ini` mode (tested), but vibrates from ~3 s after power-on until the knulli logo
@@ -286,6 +301,21 @@ the GPT layout below then replaced that).
   refuse absolute symlinks such as dArkOS's `/etc/localtime`. Owners are kept
   (`numeric_owner`; the archive is from the same OS, ArkOS `ark` is 1002, dArkOS 1000).
 - Not yet run on a card.
+
+## Second copy of an OS (`copies`, `knulli2`)
+
+- `copies` in the device JSON (G350, RGB30): `{"knulli2": "knulli"}`. `load_device` gives the
+  copy the original's `src`, `dtb` and `os_opts` and the next newest image matching the
+  original's pattern (the same image if there is only one; an `images` entry pins one).
+  `Choices` requires the original. A bad copy image must not stop builds without the copy.
+- `Knulli2` subclasses `Knulli` (roles `KNU2_*`, labels `KNULLI2`/`SHARE2`, own exFAT share,
+  `boot_key` = knulli's `.cmd` files with `@LABEL@`). The ramdisk finds /boot by `label=`;
+  everything later uses the mounted /boot (checked in both 20260510 images). The FAT is
+  relabelled in `fix_fs`; its UUID stays the same as knulli's.
+- One-digit rule as for knulli: p7/p8 on the G350; on the RGB30 right after BOOTSEL (p4/p5,
+  p7/p8 with dArkOS). Not on the CubeXX: its ramdisk hard-codes p3.
+- Backup tells the copies apart by the label of the partition before SHARE
+  (`Settings.prev_label`). Untested on a device.
 
 ## Boot scripts
 

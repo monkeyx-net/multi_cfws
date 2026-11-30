@@ -1,0 +1,43 @@
+# Publishes wiki/ to the GitHub wiki. The wiki becomes an exact copy of wiki/: pages added
+# or edited on the website are overwritten (their old versions stay in the wiki's history).
+name: Publish wiki
+
+on:
+  push:
+    branches: [main]
+    paths: ["wiki/**", ".github/workflows/wiki.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: wiki
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Copy wiki/ to the wiki repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          WIKI_URL: ${{ github.server_url }}/${{ github.repository }}.wiki.git
+        run: |
+          test -s wiki/Home.md       # never mirror an empty or missing folder
+          git config --global credential.helper '!f() { echo username=x-access-token; echo "password=$GH_TOKEN"; }; f'
+          git clone "$WIKI_URL" "$RUNNER_TEMP/wiki"
+          rsync -a --delete --exclude=.git wiki/ "$RUNNER_TEMP/wiki/"
+          cd "$RUNNER_TEMP/wiki"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Wiki is already up to date"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Update from ${GITHUB_SHA::7}"
+          git push

@@ -2,7 +2,9 @@
   "_doc": "G350 (RK3326). Image names, src offsets/sizes (sfdisk -d <image>), dtb paths and uuids are tied to specific image releases: re-check them when an image is updated.",
   "name": "G350",
   "soc": "RK3326",
-  "all_os": ["amberelec", "arkos", "darkos", "knulli", "mustardos", "rocknix"],
+  "all_os": ["amberelec", "arkos", "darkos", "knulli", "knulli2", "mustardos", "rocknix"],
+  "_copies": "second copies of an OS, to have two versions: same data as the original; image = the next newest file matching the original's pattern (or name one in images)",
+  "copies": {"knulli2": "knulli"},
   "_key_pins": "Vol-, Vol+ (GPIO2_A1, GPIO2_A0); handed out in this order, then extra_keys",
   "key_pins": [65, 64],
   "_extra_keys": "more OSes than Vol-/Vol+ cover: handed out after them, in this order; pins are GPIO numbers (bank * 32 + pin), active low; the reading is src/boot/keys.<bootmode>.extra.cmd. L1 = GPIO2_A6, R1 = GPIO2_A7 (same port as the volume keys), L2 = GPIO3_B2 ('GPIO TOP-LEFT2' in the dtb, 3 * 32 + 10)",
@@ -60,14 +62,15 @@
   },
   "_os_boot_ini": "OSes whose own BOOT partition gets src/boot.ini.<os> (reference only; U-Boot reads p1)",
   "os_boot_ini": ["darkos", "arkos", "mustardos"],
-  "unique_labels": ["KNULLI", "SHARE", "ARKBOOT", "ARKROMS", "EASYROMS"],
+  "unique_labels": ["KNULLI", "SHARE", "KNULLI2", "SHARE2", "ARKBOOT", "ARKROMS", "EASYROMS"],
   "_numbers": "roles on the --plan Numbers: line; later groups only when their first role exists",
   "numbers": [
     ["DRK_ROMS", "DRK_BOOT", "DRK_ROOT", "MUS_BOOT", "MUS_ROOT", "MUS_ROM"],
     ["RNX_BOOT", "RNX_STOR", "RNX_ROMS"],
     ["KNU_BOOT", "KNU_SHARE"],
+    ["KNU2_BOOT", "KNU2_SHARE"],
     ["ARK_BOOT", "ARK_ROOT", "ARK_ROMS"]
   ],
   "_untested": "per boot mode: OSes not yet booted on a device that way (--plan warns)",
-  "untested": {"scr-g350": ["arkos", "knulli"]}
+  "untested": {"ini": ["knulli2"], "scr-g350": ["arkos", "knulli", "knulli2"]}
 }

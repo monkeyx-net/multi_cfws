@@ -18,8 +18,9 @@ sudo IMGDIR=/path/to/images python3 src/flash-dualboot.py --os darkos,mustardos 
 - `--device`: `g350` (default), `rgb30` or `cubexx`.
 - `--os` (required): comma list naming 2 or more OSes of that device (up to 6 on the
   G350, 4 on the RGB30, 3 on the CubeXX). There is no default: G350
-  `amberelec arkos darkos knulli mustardos rocknix`, RGB30 `arkos darkos knulli rocknix`,
-  CubeXX `knulli mustardos rocknix`.
+  `amberelec arkos darkos knulli knulli2 mustardos rocknix`, RGB30
+  `arkos darkos knulli knulli2 rocknix`, CubeXX `knulli mustardos rocknix`. `knulli2` is a
+  [second knulli version](G350#two-knulli-versions-knulli2).
 - `--default`: the OS that boots with no key held. Must be one of `--os`. Default:
   dArkOS if selected, otherwise the first OS listed in `--os`.
 - `--plan`: print the key mapping, partition layout, sfdisk script and generated

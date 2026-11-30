@@ -18,3 +18,5 @@
   MustardOS BOOT for reference
 - `src/multiboot-next`: template for the [`multiboot-next`](Booting-another-OS-once)
   helper installed on each OS (`@PARTUUID@` etc. are filled in by the script)
+- `wiki/`: the source of this wiki; `.github/workflows/wiki.yml` publishes it on every push to
+  `main`. Edit the pages there: changes made on the website are overwritten

@@ -4,6 +4,13 @@ Newest first. Versions before V0.6.1 were numbered afterwards and have no git ta
 commits (link fixes, formatting, notes only) are left out. Test results are as of each
 commit.
 
+## Unreleased
+
+- **Two knulli versions on one card** (`knulli2`, G350 and RGB30): a second knulli with its own
+  ROMs, saves and settings. Not tested on a device.
+- **Automatic wiki** (`.github/workflows/wiki.yml`): pushes to `main` publish `wiki/` to the
+  GitHub wiki.
+
 ## V0.6.1 (2026-11-30)
 
 - **Wiki and changelog** (`27f5ce0`): the README is now a short overview; the details and

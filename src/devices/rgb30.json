@@ -2,7 +2,9 @@
   "_doc": "RGB30 (RK3566). Image names, src offsets/sizes (sfdisk -d <image>; for the dArkOS/ArkOS images their p3/p4) and dtb paths are tied to specific image releases: re-check them when an image is updated.",
   "name": "RGB30",
   "soc": "RK3566",
-  "all_os": ["arkos", "darkos", "knulli", "rocknix"],
+  "all_os": ["arkos", "darkos", "knulli", "knulli2", "rocknix"],
+  "_copies": "second copies of an OS, to have two versions: same data as the original; image = the next newest file matching the original's pattern (or name one in images)",
+  "copies": {"knulli2": "knulli"},
   "_key_pins": "Vol-, Vol+ (GPIO3_B0, GPIO3_A7); handed out in this order, then extra_keys",
   "key_pins": [104, 103],
   "_extra_keys": "a 4th OS: handed out after Vol-/Vol+; L1 = GPIO3_B1 (3 * 32 + 9), active low, read in src/boot/keys.scr-rgb30.extra.cmd",
@@ -44,10 +46,11 @@
     "knulli": {"boot_files": ["boot/linux", "boot/initrd.lz4"]}
   },
   "os_boot_ini": [],
-  "unique_labels": ["KNULLI", "SHARE", "ARKBOOT", "ARKROMS", "EASYROMS", "ROCKNIX", "STORAGE"],
+  "unique_labels": ["KNULLI", "SHARE", "KNULLI2", "SHARE2", "ARKBOOT", "ARKROMS", "EASYROMS", "ROCKNIX", "STORAGE"],
   "numbers": [
     ["KNU_BOOT", "KNU_SHARE", "DRK_ROMS", "DRK_BOOT", "DRK_ROOT", "RNX_BOOT", "RNX_STOR", "RNX_ROMS"],
-    ["ARK_BOOT", "ARK_ROOT", "ARK_ROMS"]
+    ["ARK_BOOT", "ARK_ROOT", "ARK_ROMS"],
+    ["KNU2_BOOT", "KNU2_SHARE"]
   ],
-  "untested": {"scr-rgb30": ["arkos"]}
+  "untested": {"scr-rgb30": ["arkos", "knulli2"]}
 }

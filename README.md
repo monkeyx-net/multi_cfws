@@ -9,6 +9,9 @@ power-on to pick the OS.
 | [RGB30](https://github.com/monkeyx-net/multi_cfws/wiki/RGB30) (RK3566) | `arkos darkos knulli rocknix` | 2–4 | knulli |
 | [RG CubeXX](https://github.com/monkeyx-net/multi_cfws/wiki/RG-CubeXX) (H700) | `knulli mustardos rocknix` | 2–3 | knulli |
 
+On the G350 and RGB30, `knulli2` adds a second knulli version with its own ROMs (untested,
+[details](https://github.com/monkeyx-net/multi_cfws/wiki/G350#two-knulli-versions-knulli2)).
+
 The "always needed" image supplies the card's U-Boot, even if you don't install that OS.
 ArkOS on the G350 also needs the dArkOS image.
 

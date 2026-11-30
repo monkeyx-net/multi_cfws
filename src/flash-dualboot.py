@@ -34,7 +34,7 @@ import time
 import types
 import zlib
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 IMGDIR = os.environ.get("IMGDIR") or os.path.dirname(HERE) + "/img"   # sudo IMGDIR=/path ...
@@ -88,6 +88,7 @@ class Settings:
     paths: tuple                 # files / dirs to back up, relative to the partition root
                                  # (may contain * ? [...])
     exclude: tuple = ()          # fnmatch patterns (relative paths) left out
+    prev_label: str = ""         # label the partition before it must have (which copy of an OS)
 
 
 @dataclass
@@ -126,6 +127,7 @@ class Device:
     env_size: int = 0            # in the uboot_os image, and the env's size in bytes
     gpt_entries: int = 0         # GPT entry array length (0: sfdisk's 128, sectors 2-33)
     extra_keys: tuple = ()       # keys after Vol-/Vol+ for more OSes: {name, var, pins}
+    copies: dict = field(default_factory=dict)   # os -> os it is a second copy of ("knulli2": "knulli")
     image_notes: tuple = ()      # (os, text): where an image's partitions differ from the JSON
 
     @property
@@ -148,14 +150,16 @@ DEVICE_FIELDS = ("name", "soc", "all_os", "key_pins", "table", "layout", "uboot_
                  "numbers", "untested")
 
 
-def resolve_image(imgdir: str, name: str) -> str:
+def resolve_image(imgdir: str, name: str, nth: int = 0) -> str:
     """An image name from the JSON: a file in imgdir, or a pattern (* ? [) of which the
-    newest matching file (by modification time) is used. No match: the name as given."""
+    newest matching file (by modification time) is used. No match: the name as given.
+    nth=1: the next newest, for a second copy of an OS (the newest if there is only one)."""
     path = f"{imgdir}/{name}"
     if not any(ch in name for ch in "*?["):
         return path
     found = [f for f in glob.glob(path) if os.path.isfile(f)]
-    return max(found, key=lambda f: (os.path.getmtime(f), f)) if found else path
+    found.sort(key=lambda f: (os.path.getmtime(f), f), reverse=True)
+    return found[nth if nth < len(found) else 0] if found else path
 
 
 def image_partitions(path: str) -> dict:
@@ -184,9 +188,10 @@ def image_partitions(path: str) -> dict:
     return parts
 
 
-def load_src(o: str, image: str, entries: list, notes: list) -> tuple:
+def load_src(o: str, image: str, entries: list, notes: list, copy: bool = False) -> tuple:
     """An OS's "src" entries: [start, size, note] or ["pN", start, size, note]. With "pN"
-    and the image present, start/size come from the image's partition N."""
+    and the image present, start/size come from the image's partition N. A bad image of a
+    second copy gives () (Choices refuses it if selected), so other builds still work."""
     srcs = []
     for e in entries:
         if isinstance(e[0], str):
@@ -199,6 +204,8 @@ def load_src(o: str, image: str, entries: list, notes: list) -> tuple:
     for s in srcs:
         if not s.part:
             continue
+        if s.part not in table and copy:
+            return ()
         if s.part not in table:
             die(f"{os.path.basename(image)} has no partition {s.part} (devices JSON src.{o})")
         start, size = table[s.part]
@@ -222,6 +229,12 @@ def load_device(key: str, imgdir: str) -> Device:
         die(f"{path}: missing {', '.join(missing)}")
     d = {k: v for k, v in d.items() if not k.startswith("_")}
     images = {o: resolve_image(imgdir, f) for o, f in d["images"].items()}
+    # A second copy has its original's data and the next newest image (or its own "images").
+    for o, orig in d.get("copies", {}).items():
+        images.setdefault(o, resolve_image(imgdir, d["images"][orig], 1))
+        for k in ("src", "dtb", "os_opts"):
+            if orig in d[k]:
+                d[k] = {o: d[k][orig], **d[k]}
     notes = []
     dev = Device(key=key, **{**d,
         "all_os": tuple(d["all_os"]), "key_pins": tuple(d["key_pins"]),
@@ -229,7 +242,8 @@ def load_device(key: str, imgdir: str) -> Device:
         "extra_keys": tuple(d.get("extra_keys", ())),
         "env_src": tuple(d.get("env_src", ())),
         "images": images,
-        "src": {o: load_src(o, images.get(o, ""), parts, notes) for o, parts in d["src"].items()},
+        "src": {o: load_src(o, images.get(o, ""), parts, notes, o in d.get("copies", {}))
+                for o, parts in d["src"].items()},
         "os_boot_ini": tuple(d["os_boot_ini"]), "unique_labels": tuple(d["unique_labels"]),
         "numbers": tuple(tuple(g) for g in d["numbers"]), "image_notes": tuple(notes)})
     for o in dev.all_os:
@@ -399,6 +413,11 @@ class Choices:
                 die(f"unknown OS '{o}' for {d.key} (choose from: {all_os})")
             if o not in self.user_os:
                 self.user_os.append(o)
+        for o, orig in d.copies.items():
+            if self.sel(o) and not self.sel(orig):
+                die(f"{o} is a second {orig}: add {orig} to --os too")
+            if self.sel(o) and not d.src[o]:
+                die(f"{o}: {d.images[o]} is not a usable {orig} image (its partitions are missing)")
         max_os = len(d.keys) + 1
         if len(self.user_os) < 2:
             die(f"--os needs at least 2 of: {all_os}")
@@ -444,7 +463,7 @@ class Choices:
     def images(self) -> list:
         """Image files the run reads: the U-Boot source first."""
         imgs = [self.uboot_img]
-        order = ("darkos", "amberelec", "arkos", "mustardos", "rocknix", "knulli")
+        order = ("darkos", "amberelec", "arkos", "mustardos", "rocknix", "knulli", "knulli2")
         imgs += [self.device.images[o] for o in order
                  if self.sel(o) and self.device.images[o] not in imgs]
         # G350 ArkOS boots with dArkOS's G350 dtb, copied from the dArkOS image.
@@ -613,6 +632,9 @@ def layout_g350(c: Choices, lay: Layout):
         # so knulli comes first: p5/p6.
         lay.logical(src["knulli"][0].size, "c", "FAT KNULLI: knulli boot + squashfs", "KNU_BOOT")
         lay.logical(lay.rom_size(), "7", "exFAT SHARE: knulli /userdata (roms)", "KNU_SHARE", rom=True)
+    if c.sel("knulli2"):                         # same rule: p7/p8
+        lay.logical(src["knulli2"][0].size, "c", "FAT KNULLI2: knulli2 boot + squashfs", "KNU2_BOOT")
+        lay.logical(lay.rom_size(), "7", "exFAT SHARE2: knulli2 /userdata (roms)", "KNU2_SHARE", rom=True)
     if c.sel("darkos"):
         # dArkOS mounts LABEL=EASYROMS, so its roms can live in a logical partition.
         lay.logical(lay.rom_size(), "7", "exFAT EASYROMS: dArkOS roms", "DRK_ROMS", rom=True)
@@ -635,15 +657,20 @@ def layout_g350(c: Choices, lay: Layout):
         # MustardOS ROMS MUST be the last partition: its factory reset resizes its rom
         # partition to 100% (patched out in MustardOS.prepare, but harmless if it runs).
         lay.logical(None, "7", "exFAT ROMS: MustardOS roms (last)", "MUS_ROM", rom=True)
-    n = lay.n
-    if c.sel("knulli") and not (n["KNU_SHARE"] == n["KNU_BOOT"] + 1 <= 9):
-        die("internal: knulli SHARE must be its boot partition + 1, at most p9")
+    check_knulli_parts(c, lay)
+
+
+def check_knulli_parts(c: Choices, lay: Layout):
+    for o, p in (("knulli", "KNU"), ("knulli2", "KNU2")):
+        if c.sel(o) and not (lay.n[f"{p}_SHARE"] == lay.n[f"{p}_BOOT"] + 1 <= 9):
+            die(f"internal: {o} SHARE must be its boot partition + 1, at most p9")
 
 
 def layout_rgb30(c: Choices, lay: Layout):
     """GPT. dArkOS's initramfs ignores root= and always mounts /dev/mmcblk1p4, and its
     scripts expect BOOT on p3 and roms on p5, so dArkOS gets p3/p4/p5 as in its image.
-    knulli takes "its boot partition + 1" as /userdata (one digit only): p1/p2.
+    knulli takes "its boot partition + 1" as /userdata (one digit only): p1/p2; a second
+    knulli comes right after BOOTSEL (p4/p5, or p7/p8 with dArkOS).
     ArkOS's initramfs is patched to follow root= (ArkOS.prepare), so it goes anywhere.
     U-Boot (knulli's) runs boot.scr from BOOTSEL, the only partition marked bootable."""
     src = c.device.src
@@ -655,6 +682,10 @@ def layout_rgb30(c: Choices, lay: Layout):
     def knulli():
         lay.gpt(src["knulli"][0].size, T_DATA, "KNULLI", "FAT KNULLI: knulli boot + squashfs", "KNU_BOOT")
         lay.gpt(lay.rom_size(), T_DATA, "SHARE", "exFAT SHARE: knulli /userdata (roms)", "KNU_SHARE", rom=True)
+
+    def knulli2():
+        lay.gpt(src["knulli2"][0].size, T_DATA, "KNULLI2", "FAT KNULLI2: knulli2 boot + squashfs", "KNU2_BOOT")
+        lay.gpt(lay.rom_size(), T_DATA, "SHARE2", "exFAT SHARE2: knulli2 /userdata (roms)", "KNU2_SHARE", rom=True)
 
     def darkos():
         lay.gpt(DRK_BOOT_SIZE, T_DATA, "BOOT", "FAT BOOT: dArkOS /boot", "DRK_BOOT")
@@ -690,6 +721,8 @@ def layout_rgb30(c: Choices, lay: Layout):
         knulli(); bootsel()
     else:
         bootsel()
+    if c.sel("knulli2"):
+        knulli2()
     for o in others:
         systems[o](); games[o]()
 
@@ -698,6 +731,7 @@ def layout_rgb30(c: Choices, lay: Layout):
         die("internal: dArkOS must be p3/p4/p5")
     if c.sel("knulli") and (n["KNU_BOOT"], n["KNU_SHARE"]) != (1, 2):
         die("internal: knulli must be p1/p2")
+    check_knulli_parts(c, lay)
 
 
 def aboot_name(c: Choices, os_key: str) -> str:
@@ -797,6 +831,7 @@ BOOT_DIR = f"{HERE}/boot"
 
 class OS:
     key = name = prefix = ""
+    boot_key = ""                # src/boot/<boot_key>.<bootmode>.cmd (default: key)
     copied: tuple = ()
     roms: tuple = ()
     tools: tuple = ()
@@ -804,7 +839,7 @@ class OS:
     settings: tuple = ()
 
     def branch(self, c: Choices) -> str:
-        path = f"{BOOT_DIR}/{self.key}.{c.bootmode}.cmd"
+        path = f"{BOOT_DIR}/{self.boot_key or self.key}.{c.bootmode}.cmd"
         if not os.path.isfile(path):
             die(f"{self.name} has no boot commands for boot mode {c.bootmode} ({path})")
         return fill(read(path), **self.boot_values(c))
@@ -1175,6 +1210,7 @@ class Knulli(OS):
     """knulli-part takes /userdata as boot partition + 1 (one digit): p1/p2 on the RGB30,
     p5/p6 on the G350. The G350 image has a vendor 4.4 kernel (uImage, bootm)."""
     key, name, prefix = "knulli", "knulli", "KNU"
+    label, share = "KNULLI", "SHARE"                  # filesystem labels (label= in bootargs)
     copied = ("KNU_BOOT", "KNU_ABOOT")                # ABOOT: CubeXX Android boot image
     roms = ("KNU_SHARE", "SHARE", "knulli /userdata")   # what knulli's autoresize would leave
     # /userdata/system (its factory reset moves that aside). Wi-Fi: connman, rebuilt every
@@ -1188,7 +1224,7 @@ class Knulli(OS):
         "system/configs/emulationstation/es_input.cfg",
         "system/bluetooth/bluetooth.tar",
         "system/network-connman.config",
-    )),)
+    ), prev_label="KNULLI"),)
     BOOT_KEYS = re.compile(r"(wifi\.(enabled|ssid|key)|wifi[23]\.[^=]*|wifi\.(hidden|adhoc)\.[^=]*|"
                            r"splash\.screen\.enabled|system\.timezone|es\.resolution|"
                            r"system\.hostname)=")
@@ -1200,12 +1236,15 @@ class Knulli(OS):
     # at 0x02000000; that overlaps its copy, which mainline U-Boot refuses, so the
     # uImage and uInitrd are loaded higher up.
 
+    def boot_values(self, c):
+        return {**super().boot_values(c), "LABEL": self.label}
+
     def prepare(self, c):
-        log(f"knulli: disable autoresize (it would resize p{c.n('KNU_SHARE')} to 100% of the card)")
-        with mounted(c, c.part("KNU_BOOT"), "vfat", "knboot") as boot:
+        log(f"{self.name}: disable autoresize (it would resize p{c.n(self.prefix + '_SHARE')} to 100% of the card)")
+        with mounted(c, c.part(f"{self.prefix}_BOOT"), "vfat", "knboot") as boot:
             conf = f"{boot}/knulli-boot.conf"
             need_file(conf)
-            for f in [*c.device.opt("knulli", "boot_files", ()), c.device.dtb.get("knulli")]:
+            for f in [*c.device.opt(self.key, "boot_files", ()), c.device.dtb.get(self.key)]:
                 if f:
                     need_file(f"{boot}/{f}")
             shutil.copyfile(conf, f"{conf}.orig")
@@ -1218,26 +1257,44 @@ class Knulli(OS):
             print("\n".join(grep_n(conf, "autoresize")))
             rm_f(f"{boot}/boot/autoresize")              # first-boot flag (CubeXX image)
         if c.scr:
-            with mounted(c, c.part("KNU_SHARE"), "exfat", "knshare") as share:   # /userdata
-                install_next(c, "knulli", share)
+            with mounted(c, c.part(f"{self.prefix}_SHARE"), "exfat", "knshare") as share:   # /userdata
+                install_next(c, self.key, share)
 
     def after_restore(self, c, role, mnt):
         conf = f"{mnt}/system/knulli.conf"
-        if role != "KNU_SHARE" or not os.path.isfile(conf):
+        if role != f"{self.prefix}_SHARE" or not os.path.isfile(conf):
             return
         keys = [ln for ln in read(conf).splitlines() if self.BOOT_KEYS.match(ln.strip())]
-        log(f"knulli: {len(keys)} wifi/boot values from knulli.conf -> knulli-boot.conf")
-        with mounted(c, c.part("KNU_BOOT"), "vfat", "knboot") as boot:
+        log(f"{self.name}: {len(keys)} wifi/boot values from knulli.conf -> knulli-boot.conf")
+        with mounted(c, c.part(f"{self.prefix}_BOOT"), "vfat", "knboot") as boot:
             boot_conf = f"{boot}/knulli-boot.conf"
             lines = [ln for ln in read(boot_conf).splitlines()
                      if not self.BOOT_KEYS.match(ln.strip())]
             write(boot_conf, "\n".join(lines + keys) + "\n")
 
     def verify(self, c):
-        check_label(c, "KNU_BOOT", "KNULLI")
-        check_label(c, "KNU_SHARE", "SHARE")
-        if c.n("KNU_SHARE") != c.n("KNU_BOOT") + 1:
-            die("knulli SHARE must directly follow its boot partition")
+        check_label(c, f"{self.prefix}_BOOT", self.label)
+        check_label(c, f"{self.prefix}_SHARE", self.share)
+        if c.n(f"{self.prefix}_SHARE") != c.n(f"{self.prefix}_BOOT") + 1:
+            die(f"{self.name} SHARE must directly follow its boot partition")
+
+
+class Knulli2(Knulli):
+    """A second knulli (usually another version) with its own /userdata. Everything knulli
+    runs after its ramdisk works from the mounted /boot; the ramdisk finds that by label=,
+    so only the labels differ. Not tested on a device."""
+    key, name, prefix = "knulli2", "knulli2", "KNU2"
+    boot_key = "knulli"
+    label, share = "KNULLI2", "SHARE2"
+    copied = ("KNU2_BOOT",)
+    roms = ("KNU2_SHARE", "SHARE2", "knulli2 /userdata")
+    tools = ("fatlabel",)
+    settings = tuple(replace(st, role="KNU2_SHARE", prev_label="KNULLI2") for st in Knulli.settings)
+
+    def fix_fs(self, c):
+        # Before anything can look for KNULLI: the image's label is the same as knulli's.
+        log(f"knulli2: label {c.part('KNU2_BOOT')} {self.label}")
+        run(["fatlabel", c.part("KNU2_BOOT"), self.label])
 
 
 class Rocknix(OS):
@@ -1379,7 +1436,7 @@ class Rocknix(OS):
                 die(f"UUID {boot_uuid} is used twice")
 
 
-ALL_OSES = [AmberELEC(), DarkOS(), ArkOS(), MustardOS(), Knulli(), Rocknix()]
+ALL_OSES = [AmberELEC(), DarkOS(), ArkOS(), MustardOS(), Knulli(), Knulli2(), Rocknix()]
 OS_BY_KEY = {o.key: o for o in ALL_OSES}
 
 
@@ -1408,6 +1465,7 @@ NEXT_PATHS = {  # where multiboot-next is installed on each OS: (mount, path und
     "arkos": ("", "/usr/local/bin/multiboot-next"),
     "mustardos": ("", "/usr/local/bin/multiboot-next"),
     "knulli": ("/userdata", "/multiboot-next"),
+    "knulli2": ("/userdata", "/multiboot-next"),
     "rocknix": ("/storage", "/bin/multiboot-next"),
 }
 
@@ -1647,8 +1705,11 @@ def show_plan(c: Choices):
     print("Images:   " + "\n          ".join(f"{osname(o)}: {os.path.basename(c.device.images[o])}"
                                           for o in used))
     for o, text in c.device.image_notes:
-        if c.sel(o) or c.device.images[o] == c.uboot_img:
+        if c.sel(o) or (c.device.images[o] == c.uboot_img and o not in c.device.copies):
             print(f"NOTE:     {text}")
+    for o, orig in c.device.copies.items():
+        if c.sel(o) and c.device.images[o] == c.device.images[orig]:
+            print(f"NOTE:     only one {orig} image found: {o} is a second copy of the same version.")
     if c.bootmode == "scr-g350" and c.sel("mustardos"):
         print("WARNING:  MustardOS has not been tested with the ROCKNIX U-Boot (needed for ROCKNIX).")
     untested = [osname(o) for o in c.device.untested.get(c.bootmode, ()) if c.sel(o)]
@@ -1816,9 +1877,13 @@ def settings_on_card(dev: str, mnt) -> dict:
         fstype = blkid(part, "TYPE")
         if fstype not in wanted:
             continue
+        # prev_label: which copy of an OS it is (the boot partition comes right before it)
+        num = re.search(r"\d+$", part).group()
+        prev = blkid(part[:-len(num)] + str(int(num) - 1), "LABEL")
         with mounted(mnt, part, fstype, "probe", RO_OPTIONS[fstype]) as d:
             hits = [(o, st) for o in ALL_OSES for st in o.settings
-                    if st.fstype == fstype and os.path.lexists(f"{d}/{st.marker}")]
+                    if st.fstype == fstype and os.path.lexists(f"{d}/{st.marker}")
+                    and st.prev_label in ("", prev)]
         if len(hits) > 1:
             die(f"{part} looks like several OSes' settings: {', '.join(o.name for o, _ in hits)}")
         for o, st in hits:
