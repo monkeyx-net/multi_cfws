@@ -30,10 +30,11 @@ Every change to behaviour, CLI, layout, keys, supported OSes/devices, files or t
 must update the docs in the same change, before reporting it as done:
 
 - `README.md`: short overview only (devices, quick start, keys, status). Details go in the wiki.
-- `CHANGELOG.md`: an entry under `## Unreleased` at the top (create it if missing), saying
-  what changed for the user and whether it was tested on a device. Skip trivial changes
-  (typos, formatting). At a release the heading becomes `## Vx.y.z (date)`; only the user
-  decides on versions and tags.
+- `CHANGELOG.md`: an entry under a new version at the top, `## Vx.y.z (date)`: the last
+  version plus 0.0.1 unless the user names another (never an "Unreleased" section). If the
+  top version is not committed yet, add to it instead. Say what changed for the user and
+  whether it was tested on a device. Skip trivial changes (typos, formatting). Never create
+  git tags or releases unless asked: the user makes them.
 - `wiki/`: the pages the change affects, including `Partition-layouts.md` (diagrams and
   tables, checked against `--plan`), `Files.md` for new files, and `Home.md` + `_Sidebar.md`
   for new pages. Links between pages have no `.md`.

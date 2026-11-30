@@ -1,14 +1,14 @@
 # Changelog
 
-Newest first. Versions before V0.6.1 were numbered afterwards and have no git tag. Trivial
-commits (link fixes, formatting, notes only) are left out. Test results are as of each
-commit.
+Newest first. Not every version has a git tag; those before V0.6.1 were numbered
+afterwards. Trivial commits (link fixes, formatting, notes only) are left out. Test
+results are as of each commit.
 
-## Unreleased
+## V0.6.2 (2026-11-30)
 
-- **Two knulli versions on one card** (`knulli2`, G350 and RGB30): a second knulli with its own
-  ROMs, saves and settings. Not tested on a device.
-- **Automatic wiki** (`.github/workflows/wiki.yml`): pushes to `main` publish `wiki/` to the
+- **Two knulli versions on one card** (`71cd800`; `knulli2`, G350 and RGB30): a second knulli with
+  its own ROMs, saves and settings. Not tested on a device.
+- **Automatic wiki** (`71cd800`; `.github/workflows/wiki.yml`): pushes to `main` publish `wiki/` to the
   GitHub wiki.
 
 ## V0.6.1 (2026-11-30)
