@@ -7,8 +7,10 @@ the G350 (RK3326; dArkOS, AmberELEC, ArkOS, knulli, MustardOS, ROCKNIX; the defa
 RGB30 (RK3566; dArkOS, ArkOS, knulli, ROCKNIX) or the RG CubeXX (H700; knulli, MustardOS, ROCKNIX). Everything lives in `src/`: `flash-dualboot.py` (Python 3.8+,
 standard library only), one JSON file per device (`devices/`), the boot command templates
 (`boot/`), its three G350 boot.ini templates and the `multiboot-next` template.
-`README.md` is the user-facing documentation; keep it in sync when the layout, CLI or key
-mapping change.
+User-facing documentation: `README.md` is a short overview, the details are in `wiki/`
+(source of the GitHub wiki, published by copying it to the `multi_cfws.wiki` repo; links
+between pages have no `.md`), with the diagrams in `wiki/Partition-layouts.md`. Keep
+both in sync when the layout, CLI or key mapping change.
 
 `flash-dualboot.py` reads top to bottom in the order things happen: settings, choices,
 layout, per-OS code, boot script, plan, flash. Per-device data (images, U-Boot source

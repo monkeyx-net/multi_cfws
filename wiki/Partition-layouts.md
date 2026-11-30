@@ -1,5 +1,3 @@
-# Partition layouts
-
 The card each device gets with all its OSes, from `--plan` (G350 and RGB30 on a 128 GB
 card, CubeXX on 64 GB). Fewer OSes keep the same order but leave partitions out; run
 `--plan` for your exact layout.

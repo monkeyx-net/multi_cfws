@@ -1,0 +1,20 @@
+- [`wiki/Partition-layouts.md`](Partition-layouts): diagrams (Mermaid) of each device's full card: partitions, which OS owns them, which key boots what
+- `src/flash-dualboot.py`: builds the card (see Usage); one class per OS
+- `src/devices/<device>.json`: per-device data: image file names (with `*`), the
+  partitions copied from each image (by partition number), dtbs, key pins, filesystem UUIDs, which U-Boot is used
+- `src/boot/<os>.<bootmode>.cmd`: each OS's U-Boot commands in the shared boot script
+  (`env-h700`: in the CubeXX env, one variable per OS);
+  `src/boot/keys.<bootmode>.cmd`: the key reading
+- `src/boot.ini.generated` (not in git): the shared boot script from the last run,
+  installed on p1 as `boot.ini` and `boot.ini.dualboot`
+- `src/boot.cmd.generated` (not in git): the RGB30 boot script source from the last
+  run, installed on p1 as `boot.cmd` and compiled to `boot.scr`
+- `src/boot.env.generated` (not in git): the CubeXX env variables from the last run,
+  added to the env on p1
+- `src/boot.ini.darkos`: template for dArkOS's own `/boot/boot.ini` (`@BOOT@`/`@ROOT@`/`@ROOT2@`
+  are filled in by the script)
+- `src/boot.ini.arkos`: the same for ArkOS's `/boot/boot.ini` on the G350
+- `src/boot.ini.mustardos`: template for the MustardOS-only `boot.ini`, installed on
+  MustardOS BOOT for reference
+- `src/multiboot-next`: template for the [`multiboot-next`](Booting-another-OS-once)
+  helper installed on each OS (`@PARTUUID@` etc. are filled in by the script)

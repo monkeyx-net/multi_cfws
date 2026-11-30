@@ -1,0 +1,77 @@
+# Changelog
+
+Newest first, by date; the project has no version numbers. Trivial commits (link fixes,
+formatting, notes only) are left out. Test results are as of each commit.
+
+## 2026-11-30
+
+- **Readable partition diagrams** (`ca62421`): each diagram is now two columns, with the
+  partitions in tables, so `docs/partition-layouts.md` works on small screens.
+
+## 2026-11-28
+
+- **Partition diagrams** (`d1da3ea`): added `docs/partition-layouts.md`, showing each
+  device's full card and which key boots what.
+- **Settings backup and restore** (`08577eb`): `--backup DIR` saves each OS's system and
+  Wi-Fi settings (not saves or ROMs) and `--restore DIR` puts them on a rebuilt card. Not
+  yet run on a real card. On the G350, the sixth OS moves from L1+R1 to **L2**.
+
+## 2026-11-27
+
+- **Up to 6 OSes per card** (`6c4fe64`): extra keys (L1, R1, L1+R1) allow 6 OSes on the G350
+  and 4 on the RGB30 (L1); the new keys are untested. The script now checks, before erasing
+  the card, that the kernel can mount the needed filesystems. Fixed a crash when preparing
+  dArkOS or ArkOS (wrong `boot.ini` path since `ac3c56b`).
+- **New image releases without edits** (`77d7306`): images are found by pattern (newest file
+  wins) and partition positions are read from the image itself.
+
+## 2026-11-25
+
+- **ROCKNIX on the RG CubeXX** (`4bb8f13`): the vendor U-Boot starts ROCKNIX's mainline
+  kernel, so a card can hold knulli, MustardOS and ROCKNIX. Tested on Vol+. ROCKNIX updates
+  are disabled on these cards.
+- **RG CubeXX fixes** (`92dd3a9`, `ca1bf6b`): MustardOS uses knulli's device tree with the
+  input device renamed, which makes its controls work. Sectors before U-Boot are zeroed,
+  because a leftover boot loader there gave a black screen. knulli + MustardOS tested with
+  either default.
+- **RG CubeXX support** (`ae35b6a`): knulli + MustardOS cards, with the OS choice in the
+  vendor U-Boot's environment and a 16-entry GPT that the boot firmware doesn't overwrite.
+
+## 2026-11-24
+
+- **Device data in JSON** (`ac3c56b`): per-device values moved to `src/devices/` and boot
+  commands to `src/boot/`, so a new device needs a JSON file and a layout function.
+
+## 2026-11-17
+
+- **Newer dArkOS images** (`49ad2bf`): updated the image names. On the RGB30, kernel
+  messages no longer cover dArkOS's welcome text.
+
+## 2026-11-11
+
+- **Untested warnings per boot mode** (`0c8980e`): `--plan` warns about the boot mode an OS
+  is untested in. ArkOS confirmed booting on a G350 with dArkOS's U-Boot.
+- **knulli rumble on the G350** (`691c958`): recorded the fixes tried for the vibration at
+  boot. None worked, so it is a known issue.
+- **ArkOS, and knulli on the G350** (`47361bf`): ArkOS added on the G350 and RGB30. On the
+  G350 it uses dArkOS's dtb, because its own drives the panel wrong.
+- **Any card from 32GB to 2TiB** (`04f172d`): replaces the fixed ~62.5GB size. The target
+  must be a removable disk or SD slot. The Python script replaces the bash one as the
+  documented tool.
+- **`multiboot-next`** (`90763e5`): pick the OS for the next boot only, from a running OS
+  (RGB30, and G350 with ROCKNIX). Not tested on a device.
+- **Python port** (`7ce6546`): added `flash-dualboot.py`, with the same options and `--plan`
+  output as the bash script.
+
+## 2026-11-10
+
+- **RGB30 support, and ROCKNIX on the G350** (`5b33c29`): `--device rgb30` builds dArkOS,
+  knulli and ROCKNIX cards. G350 cards with ROCKNIX use ROCKNIX's U-Boot, because its
+  kernel crashes on the dArkOS one.
+- **MustardOS on the G350** (`4177c8a`): any 2 or 3 of AmberELEC, dArkOS and MustardOS, with
+  `--os`, `--default` and `--plan`. Sources moved to `src/`.
+- **exFAT format fix** (`f96aab9`): ROM partitions are wiped first, because `mkfs.exfat`
+  refused those with old signatures.
+- **Separate ROM partitions** (`2ea6828`): AmberELEC and dArkOS no longer share one.
+- **First version** (`d7af15c`): a dArkOS + AmberELEC card for the G350; hold Vol- for
+  AmberELEC.
