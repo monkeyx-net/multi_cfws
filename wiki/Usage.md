@@ -3,7 +3,7 @@
 `src/flash-dualboot.py` needs Python 3.8 or newer (standard library only).
 
 ```sh
-sudo python3 src/flash-dualboot.py [--device g350|cubexx|rgb30] --os LIST [--default OS] [--restore DIR] [--pmamber] [--plan] [/dev/sdX]
+sudo python3 src/flash-dualboot.py [--device g350|cubexx|rgb30] --os LIST [--default OS] [--restore DIR] [--pmamber] [--frontend NAME] [--plan] [/dev/sdX]
 sudo python3 src/flash-dualboot.py --backup DIR [/dev/sdX]
 
 sudo python3 src/flash-dualboot.py --os amberelec,darkos,mustardos /dev/sdb   # G350, dArkOS default
@@ -19,7 +19,7 @@ sudo IMGDIR=/path/to/images python3 src/flash-dualboot.py --os darkos,mustardos 
 - `--os` (required): comma list naming 2 or more OSes of that device (up to 6 on the
   G350, 4 on the RGB30, 3 on the CubeXX). There is no default: G350
   `amberelec arkos darkos knulli knulli2 mustardos rocknix`, RGB30
-  `arkos darkos knulli knulli2 rocknix`, CubeXX `knulli mustardos rocknix`. `knulli2` is a
+  `arkos darkos knulli knulli2 rocknix`, CubeXX `baseos knulli mustardos rocknix`. `knulli2` is a
   [second knulli version](G350#two-knulli-versions-knulli2).
 - `--default`: the OS that boots with no key held. Must be one of `--os`. Default:
   dArkOS if selected, otherwise the first OS listed in `--os`.
@@ -27,6 +27,8 @@ sudo IMGDIR=/path/to/images python3 src/flash-dualboot.py --os darkos,mustardos 
   `boot.ini` / `boot.cmd` files or CubeXX env variables (and `multiboot-next`), then exit without touching anything. The target defaults to `/dev/sdb`.
 - `--pmamber`: install the latest PortMaster for AmberELEC, see
   [PortMaster on AmberELEC](G350#portmaster-on-amberelec---pmamber). Needs `amberelec` in `--os`.
+- `--frontend nextui|spruceos|slot`: install that frontend's latest release for BaseOS, see
+  [Frontends](RG-CubeXX#frontends---frontend). Needs `baseos` in `--os`.
 - `--backup DIR` / `--restore DIR`: keep each OS's settings across a rebuild, see
   [Settings backup](Settings-backup).
 
@@ -43,7 +45,7 @@ folder).
 | ------------------------------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------- |
 | **G350** (`--device g350`, the default)                                                     | `amberelec arkos darkos knulli mustardos rocknix` | **dArkOS G350**, even without `darkos` in `--os`. With `rocknix`: **ROCKNIX** instead |
 | **RGB30** (`--device rgb30`, see [RGB30](RGB30))                                           | `arkos darkos knulli rocknix`                     | **knulli**, even without `knulli` in `--os`                                           |
-| **RG CubeXX** (`--device cubexx`, see [RG CubeXX](RG-CubeXX); ROCKNIX tested on Vol+) | `knulli mustardos rocknix`                        | **knulli**, even without `knulli` in `--os`                                           |
+| **RG CubeXX** (`--device cubexx`, see [RG CubeXX](RG-CubeXX); ROCKNIX tested on Vol+, BaseOS without a frontend) | `baseos knulli mustardos rocknix`        | **knulli**, even without `knulli` in `--os`                                           |
 
 The card's U-Boot is copied from that image. It must be in `img/` even if you don't
 install that OS. The script stops before touching the card if it is missing, and
@@ -76,7 +78,7 @@ and the default settings:
 | Vol+ | MustardOS |
 
 In general, the `--default` OS boots with no key held. The other selected OSes,
-in the fixed order AmberELEC, ArkOS, dArkOS, knulli, MustardOS, ROCKNIX, get Vol- and
+in the fixed order AmberELEC, ArkOS, BaseOS, dArkOS, knulli, MustardOS, ROCKNIX, get Vol- and
 then Vol+, and on cards with more OSes the next keys:
 
 | Device | OSes per card | Keys after Vol-/Vol+ |

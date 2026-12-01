@@ -9,6 +9,6 @@ is the short version.
 - [G350](G350): layout, ROCKNIX, knulli, MustardOS, notes
 - [ArkOS](ArkOS) (G350 and RGB30)
 - [RGB30](RGB30)
-- [RG CubeXX](RG-CubeXX)
+- [RG CubeXX](RG-CubeXX): knulli, MustardOS, ROCKNIX, BaseOS
 - [Partition layouts](Partition-layouts) (diagrams)
 - [Files](Files)

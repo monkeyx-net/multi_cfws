@@ -91,7 +91,8 @@ flowchart LR
 
 ## RG CubeXX
 
-GPT with 16 entries, 3 OSes, default knulli.
+GPT with 16 entries, 3 OSes, default knulli. Below is knulli + MustardOS + ROCKNIX, then
+[knulli + MustardOS + BaseOS](#rg-cubexx-with-baseos).
 
 ```mermaid
 flowchart LR
@@ -124,3 +125,35 @@ flowchart LR
 - knulli's ramdisk hard-codes p3 (SHARE = p4) and MustardOS's p5.
 - The kernel partitions (p6, p7, p10) are Android boot images. The default OS's is named
   `boot`, the others `boot_<os>`: names, not numbers, follow the default.
+
+### RG CubeXX with BaseOS
+
+knulli + MustardOS + BaseOS, default knulli (BaseOS tested without a frontend).
+
+```mermaid
+flowchart LR
+    S["<b>U-Boot</b><br/>from knulli<br/><br/>boot_normal<br/>in p1 env"]
+    S -- "no key" --> KNU["<b>knulli</b><br/>p3, p4, p6"]
+    S -- "Vol-" --> BAS["<b>BaseOS</b><br/>p8-p11"]
+    S -- "Vol+" --> MUS["<b>MustardOS</b><br/>p2, p5, p7, p12"]
+```
+
+| # | OS | Partition | Size |
+|---|---|---|---|
+| p1 | shared | env raw, U-Boot settings | 16M |
+| p2 | MustardOS | BOOT FAT, bootlogo | 32M |
+| **p3** | knulli | **KNULLI** FAT, squashfs + bootlogo | 5G |
+| **p4** | knulli | **SHARE** exFAT, roms | rest |
+| **p5** | MustardOS | **ROOTFS** ext4 | 8G |
+| p6 | knulli | boot raw, kernel | 20M |
+| p7 | MustardOS | boot_mustardos raw, kernel | 64M |
+| p8 | BaseOS | rootfs ext4 | 512M |
+| p9 | BaseOS | userdata ext4 | 128M |
+| p10 | BaseOS | boot_baseos raw, kernel | 32M |
+| p11 | BaseOS | BASEOS FAT32, frontend and roms | rest |
+| **p12** | MustardOS | **ROMS** exFAT (must be last) | rest |
+
+- BaseOS's partitions can have any number: the script writes the numbers into its scripts.
+  On cards without knulli or MustardOS they fill the free low numbers.
+- With BaseOS as default (or BaseOS + ROCKNIX) there is one more partition: its 32M
+  `boot-resource` FAT with its boot logo.

@@ -4,6 +4,16 @@ Newest first. Not every version has a git tag; those before V0.6.1 were numbered
 afterwards. Trivial commits (link fixes, formatting, notes only) are left out. Test
 results are as of each commit.
 
+## V0.6.4 (2026-12-01)
+
+- **BaseOS on the RG CubeXX** (`baseos`, 1.5.4): a minimal OS that starts a frontend
+  (NextUI, spruceOS or Slot) from its partition. Its boot loader installer, updates and
+  storage expansion are removed, as they would damage the other OSes. Still 2-3 OSes per
+  card, now of four. Tested on a CubeXX without a frontend (knulli + MustardOS + BaseOS).
+- **Frontends for BaseOS** (`--frontend nextui|spruceos|slot`): downloads the latest release
+  of one, checks its SHA-256 and installs it on BaseOS's partition. Only valid with `baseos`
+  in `--os`. Download and unpacking are tested for all three; not tested on a device.
+
 ## V0.6.3 (2026-11-30)
 
 - **PortMaster on AmberELEC** (`--pmamber`): downloads the latest PortMaster release and

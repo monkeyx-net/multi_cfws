@@ -1,8 +1,8 @@
 {
-  "_doc": "RG CubeXX (Allwinner H700), tested with knulli + MustardOS (either default); ROCKNIX tested on Vol+ of a 3-OS card (default, Vol- and 2-OS cards not yet). Allwinner vendor U-Boot 2018.05: it reads partitions by GPT name (env, boot, boot-resource) and its bootcmd always ends in 'run setargs_mmc boot_normal', so the multi-boot choice is a new boot_normal in the shared env partition. It has the simple command parser (no hush: no if/then/else). Image names, src offsets/sizes (sfdisk -d <image>) and the boot package sector are tied to specific image releases.",
+  "_doc": "RG CubeXX (Allwinner H700), tested with knulli + MustardOS (either default); BaseOS tested without a frontend (3-OS card with them, default knulli); ROCKNIX tested on Vol+ of a 3-OS card (default, Vol- and 2-OS cards not yet). Allwinner vendor U-Boot 2018.05: it reads partitions by GPT name (env, boot, boot-resource) and its bootcmd always ends in 'run setargs_mmc boot_normal', so the multi-boot choice is a new boot_normal in the shared env partition. It has the simple command parser (no hush: no if/then/else). Image names, src offsets/sizes (sfdisk -d <image>) and the boot package sector are tied to specific image releases.",
   "name": "CubeXX",
   "soc": "H700",
-  "all_os": ["knulli", "mustardos", "rocknix"],
+  "all_os": ["baseos", "knulli", "mustardos", "rocknix"],
   "_key_pins": "Vol-, Vol+ (PE2, PE1: bank E = 4 * 32); shown in --plan only, the env reads the PE data register",
   "key_pins": [130, 129],
   "table": "gpt",
@@ -20,12 +20,17 @@
   "env_size": 131072,
   "_images": "file names in img/; * matches any text (the newest matching file, by modification time, is used); a plain name pins one file",
   "images": {
+    "baseos": "baseos-rgcubexx*.img",
     "knulli": "knulli-h700-rg-cubexx-*.img",
     "mustardos": "MustardOS_RGCUBEXX-H_*.img",
     "rocknix": "ROCKNIX-H700.aarch64-*-DDR3.img"
   },
   "_src": "partitions copied from each image, in order: [\"pN\", start, size, what]: partition N of the image; start/size (sectors) are read from the image's partition table when it is present (a difference is shown as NOTE in --plan) and are only the fallback",
   "src": {
+    "baseos": [["p5", 434176, 1048576, "image p5: ext4 rootfs 512M (the active A/B slot)"],
+               ["p6", 2531328, 262144, "image p6: ext4 userdata 128M (/data)"],
+               ["p2", 204800, 65536, "image p2: FAT 32M (boot-resource, bootlogo.bmp); only copied when it supplies the boot logo"],
+               ["p4", 303104, 131072, "image p4: Android boot image (gzip kernel, empty ramdisk), not copied: rebuilt unpacked"]],
     "knulli": [["p3", 147456, 10485760, "image p3: FAT KNULLI 5G (boot-resource); its ext4 SHARE is replaced"],
                ["p1", 73728, 40960, "image p1: Android boot image 20M (stock 4.9.170 kernel + ramdisk)"]],
     "mustardos": [["p2", 90112, 65536, "image p2: FAT BOOT 32M (boot-resource, bootlogo.bmp)"],
@@ -39,6 +44,11 @@
   "uuids": {},
   "_os_opts": "knulli boot_files: checked on KNULLI (kernel and ramdisk are in its Android boot image).",
   "os_opts": {
+    "baseos": {
+      "_aboot": "Android boot image built from its unpacked kernel, at the address the stock images use (text_offset 0x80000). max_kernel: the vendor bootm's limit (32M); 1.5.4's kernel is 17594376 bytes",
+      "aboot": {"kernel_addr": "0x40080000", "ramdisk_addr": "0x42000000", "tags_addr": "0x40000100",
+                "page_size": 2048, "name": "sun50i_arm64", "max_kernel": "0x2000000"}
+    },
     "knulli": {"boot_files": ["boot/knulli"]},
     "rocknix": {
       "_aboot": "Android boot image built from KERNEL (mainline arm64 Image, text_offset 0: needs a 2MB-aligned load address). max_kernel: the vendor bootm's CONFIG_SYS_BOOTM_LEN (32M); the 20261101 KERNEL is 32135176 bytes",
@@ -52,10 +62,11 @@
     }
   },
   "os_boot_ini": [],
-  "unique_labels": ["KNULLI", "SHARE", "ROCKNIX", "STORAGE"],
+  "unique_labels": ["BASEOS", "KNULLI", "SHARE", "ROCKNIX", "STORAGE"],
   "numbers": [
     ["ENV", "MUS_BOOT", "KNU_BOOT", "KNU_SHARE", "MUS_ROOT", "KNU_ABOOT", "MUS_ABOOT", "MUS_ROM"],
-    ["RNX_BOOT", "RNX_STOR", "RNX_ROMS", "RNX_ABOOT", "RNX_DTB"]
+    ["RNX_BOOT", "RNX_STOR", "RNX_ROMS", "RNX_ABOOT", "RNX_DTB"],
+    ["BAS_ROOT", "BAS_DATA", "BAS_RES", "BAS_ABOOT", "BAS_ROMS"]
   ],
   "untested": {"env-h700": ["rocknix"]}
 }

@@ -57,6 +57,7 @@ AMB_STOR_SIZE = 8 * GIB
 RNX_STOR_SIZE = 8 * GIB
 BOOTSEL_SIZE = 64 * MIB
 RNX_ABOOT_SIZE = 48 * MIB        # CubeXX: read to 0x45000000, must end below BL31 (0x48000000)
+BAS_ABOOT_SIZE = 32 * MIB        # CubeXX: BaseOS boot image (unpacked kernel: 17.6M)
 RNX_DTB_SIZE = 1 * MIB           # CubeXX: read whole to 0x43000000 (below 0x44000000)
 DRK_BOOT_SIZE = 100 * MIB
 DRK_ROOT_SIZE = 12 * GIB
@@ -93,6 +94,31 @@ class Settings:
                                  # (may contain * ? [...])
     exclude: tuple = ()          # fnmatch patterns (relative paths) left out
     prev_label: str = ""         # label the partition before it must have (which copy of an OS)
+
+
+@dataclass
+class Frontend:
+    """A frontend for BaseOS (--frontend): the newest asset of a GitHub repo's latest release,
+    unpacked to the root of BASEOS."""
+    name: str
+    repo: str
+    asset: str                   # regex of the asset's whole name (.zip or .7z)
+    marker: str                  # file that must be in it (what BaseOS looks for)
+    max_size: int                # bytes, as downloaded and unpacked
+    min_size: int                # sectors BASEOS needs (the frontend unpacks more on first boot)
+    strip: bool = False          # everything is in one top folder, which is dropped
+    skip: tuple = ()             # files left out
+
+
+FRONTENDS = {
+    "nextui": Frontend("NextUI", "LoveRetro/NextUI", r"NextUI-.*-all\.zip", "MinUI.zip",
+                       4 * GIB * S, 3 * GIB),
+    "spruceos": Frontend("spruceOS", "spruceUI/spruceOS", r"spruceV[0-9.]*\.7z",
+                         "spruce/scripts/runtime.sh", 8 * GIB * S, 8 * GIB),
+    # Without its logo: on its first start it would write it to "boot-resource", the default OS's.
+    "slot": Frontend("Slot", "slot-cfw/slot", r"slot-v.*-h700\.zip", "System/slot",
+                     1 * GIB * S, 2 * GIB, strip=True, skip=("System/bootlogo.bmp",)),
+}
 
 
 @dataclass
@@ -343,7 +369,7 @@ def usage() -> str:
     lines = [
         "Build a multi-boot SD card for the " + " or the ".join(f"{d.name} ({d.soc})" for d in devs) + ".",
         f"Usage: sudo python3 src/flash-dualboot.py [--device {'|'.join(d.key for d in devs)}] "
-        "--os LIST [--default OS] [--restore DIR] [--pmamber] [--plan] [/dev/sdX]",
+        "--os LIST [--default OS] [--restore DIR] [--pmamber] [--frontend NAME] [--plan] [/dev/sdX]",
         "       sudo python3 src/flash-dualboot.py --backup DIR [/dev/sdX]",
     ]
     for i, d in enumerate(devs):
@@ -364,6 +390,9 @@ def usage() -> str:
         "  --restore DIR  put those settings back on the new card, for the --os that have one",
         "  --pmamber  download the latest PortMaster release and install it in AmberELEC's roms/ports",
         "             (only with amberelec in --os; needs an internet connection)",
+        f"  --frontend {'|'.join(FRONTENDS)}",
+        "             download that frontend's latest release and install it on BaseOS's partition",
+        "             (only with baseos in --os; kept in img/ for the next build)",
         "The target defaults to /dev/sdb. ERASES THE WHOLE TARGET DEVICE.",
     ]
     return "\n".join(lines) + "\n"
@@ -371,8 +400,8 @@ def usage() -> str:
 
 def parse_args(argv: list) -> dict:
     opts = {"device": DEFAULT_DEVICE, "os": "", "default": "", "plan": False, "dev": "/dev/sdb",
-            "backup": "", "restore": "", "pmamber": False}
-    valued = ("--device", "--os", "--default", "--backup", "--restore")
+            "backup": "", "restore": "", "pmamber": False, "frontend": ""}
+    valued = ("--device", "--os", "--default", "--backup", "--restore", "--frontend")
     args = list(argv)
     while args:
         a = args.pop(0)
@@ -402,6 +431,8 @@ class Choices:
         self.plan = opts["plan"]
         self.pmamber = opts["pmamber"]               # --pmamber: PortMaster on AmberELEC
         self.portmaster = ("", b"")                  # its release tag and zip (preflight)
+        self.frontend = None                         # --frontend: a Frontend for BaseOS
+        self.frontend_file = ("", "")                # its release tag and archive (preflight)
         self.restore = opts["restore"]               # --restore DIR (settings backup)
         self.dev = opts["dev"]                       # target block device
         key = opts["device"].lower()
@@ -428,6 +459,13 @@ class Choices:
                 die(f"{o}: {d.images[o]} is not a usable {orig} image (its partitions are missing)")
         if self.pmamber and not self.sel("amberelec"):
             die("--pmamber installs PortMaster for AmberELEC: add amberelec to --os")
+        if opts["frontend"]:
+            name = opts["frontend"].lower()
+            if name not in FRONTENDS:
+                die(f"unknown --frontend '{name}' (choose from: {' '.join(FRONTENDS)})")
+            if not self.sel("baseos"):
+                die("--frontend installs a frontend for BaseOS: add baseos to --os (--device cubexx)")
+            self.frontend = FRONTENDS[name]
         max_os = len(d.keys) + 1
         if len(self.user_os) < 2:
             die(f"--os needs at least 2 of: {all_os}")
@@ -473,7 +511,7 @@ class Choices:
     def images(self) -> list:
         """Image files the run reads: the U-Boot source first."""
         imgs = [self.uboot_img]
-        order = ("darkos", "amberelec", "arkos", "mustardos", "rocknix", "knulli", "knulli2")
+        order = ("darkos", "amberelec", "arkos", "mustardos", "rocknix", "knulli", "knulli2", "baseos")
         imgs += [self.device.images[o] for o in order
                  if self.sel(o) and self.device.images[o] not in imgs]
         # G350 ArkOS boots with dArkOS's G350 dtb, copied from the dArkOS image.
@@ -605,6 +643,9 @@ def make_layout(c: Choices) -> Layout:
         need = dry.pos + nrom * (2 * GIB + MIB) + (c.total - end)
         die(f"card too small ({hsize(c.total)}): {', '.join(c.user_os)} need at least {hsize(need)} "
             "(each OS's ROM partition at least 2G)")
+    if c.frontend and rom < c.frontend.min_size:
+        die(f"card too small: {c.frontend.name} needs a BaseOS partition of at least "
+            f"{hsize(c.frontend.min_size)}, this card leaves {hsize(rom)} per OS")
     rom_sizes = [rom] * (nrom - 1) + [last]
 
     lay = Layout(c, header, first, gap, rom_sizes)
@@ -761,12 +802,14 @@ def layout_cubexx(c: Choices, lay: Layout):
     /dev/mmcblk0p5 (ROOTFS). U-Boot finds the rest by GPT name: "env" (shared), the
     Android boot images (aboot_name), ROCKNIX's dtb (dtb_part_name) and "boot-resource"
     (bootlogo.bmp). MustardOS finds BOOT and ROMS through its storage num files. ROCKNIX
-    (labels ROCKNIX/STORAGE) fills p2 or p3/p4 when knulli or MustardOS is missing."""
+    (labels ROCKNIX/STORAGE) fills p2 or p3/p4 when knulli or MustardOS is missing, else
+    BaseOS does (any numbers: BaseOS.patch_root writes them into its scripts)."""
     src = c.device.src
     # "boot-resource": where U-Boot finds bootlogo.bmp, the default OS's FAT. ROCKNIX's has
-    # none, so with ROCKNIX as default it is knulli's (else MustardOS's); both OSes find
-    # their FAT by number, not by name.
-    logo = c.default if c.default != "rocknix" else ("knulli" if c.sel("knulli") else "mustardos")
+    # none, so with ROCKNIX as default it is knulli's (else MustardOS's, BaseOS's); all find
+    # their FAT by number, not by name. BaseOS's is only copied when it is the one.
+    logo = c.default if c.default != "rocknix" else next(
+        o for o in ("knulli", "mustardos", "baseos") if c.sel(o))
     res = lambda os_key, name: "boot-resource" if logo == os_key else name
 
     def rocknix_boot():
@@ -776,18 +819,28 @@ def layout_cubexx(c: Choices, lay: Layout):
     def rocknix_stor():
         lay.gpt(RNX_STOR_SIZE, T_LINUX, "storage", "ext4 STORAGE: ROCKNIX /storage", "RNX_STOR")
 
+    def baseos_root():
+        lay.gpt(src["baseos"][0].size, T_LINUX, "bas-root", "ext4 rootfs: BaseOS root", "BAS_ROOT")
+
+    def baseos_data():
+        lay.gpt(src["baseos"][1].size, T_LINUX, "bas-data", "ext4 userdata: BaseOS /data", "BAS_DATA")
+
     lay.gpt(c.device.env_src[1], T_LINUX, "env", "U-Boot env: shared, boot_normal picks the OS", "ENV")
     if c.sel("mustardos"):
         lay.gpt(src["mustardos"][0].size, T_DATA, res("mustardos", "mus-boot"),
                 "FAT BOOT: MustardOS bootlogo", "MUS_BOOT")
-    else:
+    elif c.sel("rocknix"):
         rocknix_boot()                                    # p2 (knulli + ROCKNIX)
+    else:
+        baseos_root()                                     # p2 (knulli + BaseOS)
     if c.sel("knulli"):
         lay.gpt(src["knulli"][0].size, T_DATA, res("knulli", "knulli"),
                 "FAT KNULLI: knulli squashfs + bootlogo", "KNU_BOOT")
         lay.gpt(lay.rom_size(), T_DATA, "SHARE", "exFAT SHARE: knulli /userdata (roms)", "KNU_SHARE", rom=True)
-    else:
+    elif c.sel("mustardos") and c.sel("rocknix"):
         rocknix_boot(); rocknix_stor()                    # p3/p4 (MustardOS + ROCKNIX)
+    elif c.sel("mustardos"):
+        baseos_root(); baseos_data()                      # p3/p4 (MustardOS + BaseOS)
     if c.sel("mustardos"):
         lay.gpt(src["mustardos"][1].size, T_LINUX, "rootfs", "ext4 ROOTFS: MustardOS root", "MUS_ROOT")
     if c.sel("knulli"):
@@ -806,6 +859,16 @@ def layout_cubexx(c: Choices, lay: Layout):
         lay.gpt(RNX_DTB_SIZE, T_LINUX, dtb_part_name("rocknix"),
                 "raw dtb: ROCKNIX CubeXX dtb (fixed for the vendor firmware)", "RNX_DTB")
         lay.gpt(lay.rom_size(), T_DATA, "games", "exFAT GAMES: ROCKNIX roms", "RNX_ROMS", rom=True)
+    if c.sel("baseos"):
+        if "BAS_ROOT" not in lay.n:
+            baseos_root()
+        if "BAS_DATA" not in lay.n:
+            baseos_data()
+        if logo == "baseos":
+            lay.gpt(src["baseos"][2].size, T_DATA, "boot-resource", "FAT: BaseOS bootlogo", "BAS_RES")
+        lay.gpt(BAS_ABOOT_SIZE, T_LINUX, aboot_name(c, "baseos"),
+                "Android boot image: BaseOS kernel (built by the script)", "BAS_ABOOT")
+        lay.gpt(lay.rom_size(), T_DATA, "baseos", "FAT32 BASEOS: BaseOS frontend + roms", "BAS_ROMS", rom=True)
     if c.sel("mustardos"):
         # MustardOS ROMS MUST be the last partition (its factory reset resizes it to 100%).
         lay.gpt(lay.rom_size(), T_DATA, "roms", "exFAT ROMS: MustardOS roms (last)", "MUS_ROM", rom=True)
@@ -825,6 +888,7 @@ LAYOUTS = {"g350": layout_g350, "rgb30": layout_rgb30, "cubexx": layout_cubexx}
 # Each OS class holds everything about that OS:
 #   prefix   partition roles are <prefix>_BOOT, <prefix>_ROOT, ...
 #   copied   roles that receive the image's partitions (Device.src), in order
+#   optional roles in copied that some layouts leave out
 #   roms     (role, exFAT label, what) of its ROM partition
 #   tools    commands its steps need (checked before the real run)
 #   boot_ini where src/boot.ini.<os> goes on its BOOT partition (devices listing it in
@@ -843,6 +907,7 @@ class OS:
     key = name = prefix = ""
     boot_key = ""                # src/boot/<boot_key>.<bootmode>.cmd (default: key)
     copied: tuple = ()
+    optional: tuple = ()         # roles in copied that some layouts leave out
     roms: tuple = ()
     tools: tuple = ()
     boot_ini = ""
@@ -858,7 +923,9 @@ class OS:
         return self.tools
 
     def boot_values(self, c: Choices) -> dict:
-        v = {"BOOTX": hx(c.n(f"{self.prefix}_BOOT")), "DTB": c.device.dtb.get(self.key, "")}
+        v = {"DTB": c.device.dtb.get(self.key, "")}
+        if f"{self.prefix}_BOOT" in c.lay.n:
+            v.update(BOOTX=hx(c.n(f"{self.prefix}_BOOT")))
         root = c.lay.n.get(f"{self.prefix}_ROOT")
         if root:
             v.update(ROOT=root, ROOT_PU=c.partuuid(root))
@@ -872,6 +939,8 @@ class OS:
         """dd each Device.src partition to its role in copied (devices list fewer)."""
         image = c.device.images[self.key]
         for src, role in zip(c.device.src[self.key], self.copied):
+            if role in self.optional and role not in c.lay.n:
+                continue
             target = c.part(role)
             log(f"dd {os.path.basename(image)} [{src.start} +{src.size}] -> {target}")
             run(["dd", f"if={image}", f"of={target}", "bs=4M", "iflag=skip_bytes,count_bytes",
@@ -1453,7 +1522,147 @@ class Rocknix(OS):
                 die(f"UUID {boot_uuid} is used twice")
 
 
-ALL_OSES = [AmberELEC(), DarkOS(), ArkOS(), MustardOS(), Knulli(), Knulli2(), Rocknix()]
+class BaseOS(OS):
+    """CubeXX. A minimal OS that starts a frontend (NextUI, ...) the user copies to its FAT32
+    BASEOS. Made to own the card: its scripts name mmcblk0p5/p6/p7 (rewritten in patch_root)
+    and it installs its own boot loader in the raw area and on p4, flips its GPT entry for
+    updates and grows and formats p7. On a shared card those destroy other OSes or stop
+    everything booting, so these tools are removed (every caller checks that they exist)."""
+    key, name, prefix = "baseos", "BaseOS", "BAS"
+    copied = ("BAS_ROOT", "BAS_DATA", "BAS_RES")      # src has a 4th: its boot image (aboot)
+    optional = ("BAS_RES",)
+    roms = ("BAS_ROMS", "BASEOS", "BaseOS frontend + roms")   # FAT32, as its own first boot
+    tools = ("e2fsck", "mkfs.vfat")
+
+    def tools_for(self, c):
+        return self.tools + ((seven_zip() or "7z",) if c.frontend and ".7z" in
+                             c.frontend.asset.replace("\\", "") else ())
+
+    # The frontend (with its Wi-Fi setup) and baseos.conf are on BASEOS and not backed up:
+    # finding them would mean mounting every FAT partition on the card.
+    settings = (Settings("BAS_DATA", "ext4", "bluealsa", ("bluetooth", "bluealsa", "dropbear",
+                                                          "timezone", "ntp-enabled", "no-adb")),)
+    REMOVED = ("usr/sbin/baseos-boot-migrate", "usr/sbin/baseos-update", "usr/sbin/expand-storage",
+               "usr/sbin/gptgrow", "usr/sbin/gptslot", "usr/sbin/native-health",
+               "usr/sbin/baseos-diag",                 # read-only, but reports on a p4 that isn't its
+               "usr/share/baseos/native", "usr/share/baseos/boot-gzip", "etc/baseos/native-generation")
+    SCANNED = ("init", "etc", "usr/bin", "usr/sbin", "usr/libexec")
+    PART_ROLES = {b"p5": "BAS_ROOT", b"p6": "BAS_DATA", b"p7": "BAS_ROMS"}    # in its image
+    DISK_RE = re.compile(rb"mmcblk0(p[0-9]+)?")
+    README = ("This BaseOS is on a multi-boot card (multi_cfws): .bosupd updates and the fast\n"
+              "loader are off. Rebuild the card for a new BaseOS. This partition is already full size.\n\n")
+
+    def boot_image(self, c) -> bytes:
+        """The kernel of the image's own boot image, unpacked (its U-Boot gunzips, knulli's
+        does not), in a new Android boot image without its empty ramdisk."""
+        o = c.device.opt(self.key, "aboot")
+        src = c.device.src[self.key][3]
+        with open(c.device.images[self.key], "rb") as f:
+            f.seek(src.start * S)
+            blob = f.read(src.size * S)
+        if blob[:8] != b"ANDROID!":
+            die("BaseOS: no Android boot image in its boot partition")
+        size, page = struct.unpack("<I", blob[8:12])[0], struct.unpack("<I", blob[36:40])[0]
+        kernel = blob[page:page + size]
+        if kernel[:2] == b"\x1f\x8b":
+            z = zlib.decompressobj(31)
+            try:
+                kernel = z.decompress(kernel)
+            except zlib.error as e:
+                die(f"BaseOS: cannot unpack its kernel: {e}")
+            if not z.eof:
+                die("BaseOS: its kernel is cut short")
+        if kernel[0x38:0x3c] != b"ARMd":
+            die("BaseOS: its kernel is not an arm64 Image")
+        limit = int(o["max_kernel"], 0)
+        image = android_boot_image(kernel, o)
+        if len(kernel) > limit or len(image) > BAS_ABOOT_SIZE * S:
+            die(f"BaseOS kernel is {len(kernel)} bytes; at most {min(limit, BAS_ABOOT_SIZE * S)} fit")
+        return image
+
+    def scan(self, root: str):
+        """(path, bytes) of each file in SCANNED that names the card."""
+        for top in self.SCANNED:
+            walk = [(root, [], [top])] if os.path.isfile(f"{root}/{top}") else os.walk(f"{root}/{top}")
+            for d, _, files in walk:
+                for name in sorted(files):
+                    path = f"{d}/{name}"
+                    if os.path.islink(path) or not os.path.isfile(path):
+                        continue
+                    with open(path, "rb") as f:
+                        data = f.read()
+                    if self.DISK_RE.search(data):
+                        yield path, data
+
+    def patch_root(self, root: str, n: dict):
+        for rel in self.REMOVED:
+            path = f"{root}/{rel}"
+            if os.path.isdir(path) and not os.path.islink(path):
+                shutil.rmtree(path)
+            else:
+                rm_f(path)
+        numbers = {old: b"p%d" % n[role] for old, role in self.PART_ROLES.items()}
+        seen = set()
+        for path, data in list(self.scan(root)):
+            rel = os.path.relpath(path, root)
+            for m in self.DISK_RE.finditer(data):
+                if b"\0" in data or m.group(1) not in numbers:
+                    die(f"BaseOS {rel} uses {m.group().decode()}: a release this script doesn't "
+                        "know, which could damage the other OSes")
+                seen.add(m.group(1))
+            with open(path, "wb") as f:
+                f.write(self.DISK_RE.sub(lambda m: b"mmcblk0" + numbers[m.group(1)], data))
+            print(f"  patched {rel}")
+        if seen != set(numbers):
+            die("BaseOS: its scripts no longer name mmcblk0p5/p6/p7 (a new release?)")
+
+    def format(self, c):
+        role, label, what = self.roms
+        log(f"Creating FAT32 {label} ({what}) on {c.part(role)}")
+        run(["mkfs.vfat", "-F", "32", "-n", label, c.part(role)])
+
+    def fix_fs(self, c):
+        log("BaseOS rootfs and userdata: fsck")
+        fsck(c.part("BAS_ROOT"))
+        fsck(c.part("BAS_DATA"))
+
+    def prepare(self, c):
+        n = c.lay.n
+        image = self.boot_image(c)
+        log(f"BaseOS: kernel unpacked -> Android boot image ({len(image)} bytes) on {c.part('BAS_ABOOT')}")
+        write_raw(c.part("BAS_ABOOT"), image)
+        log(f"BaseOS: partitions p{n['BAS_ROOT']}/p{n['BAS_DATA']}/p{n['BAS_ROMS']}, no boot loader "
+            "install, updates or storage expansion")
+        with mounted(c, c.part("BAS_ROOT"), "ext4", "basroot") as root, \
+             mounted(c, c.part("BAS_ROMS"), "vfat", "basroms", "quiet,utf8") as roms:
+            # quiet: FAT has no modes, so setting them must not fail (7z)
+            self.patch_root(root, n)
+            # what its expand-storage would put there
+            share = f"{root}/usr/share/baseos"
+            need_file(f"{share}/baseos.conf")
+            shutil.copyfile(f"{share}/baseos.conf", f"{roms}/baseos.conf")
+            readme = f"{share}/card-readme.txt"
+            write(f"{roms}/README-BaseOS.txt", self.README + (read(readme) if os.path.isfile(readme) else ""))
+            if c.frontend:
+                log(f"BaseOS: {c.frontend.name} {c.frontend_file[0]} -> BASEOS ({c.part('BAS_ROMS')})")
+                install_frontend(c.frontend, c.frontend_file[1], roms)
+
+    def verify(self, c):
+        with open(c.part("BAS_ABOOT"), "rb") as f:
+            if f.read(8) != b"ANDROID!":
+                die(f"{c.part('BAS_ABOOT')}: no Android boot image")
+        check_label(c, "BAS_ROMS", "BASEOS")
+        ours = {b"p%d" % c.n(role) for role in self.PART_ROLES.values()}
+        with mounted(c, c.part("BAS_ROOT"), "ext4", "basroot", "ro") as root:
+            for rel in self.REMOVED:
+                if os.path.lexists(f"{root}/{rel}"):
+                    die(f"BaseOS {rel} is still there")
+            for path, data in self.scan(root):
+                if any(m.group(1) not in ours for m in self.DISK_RE.finditer(data)):
+                    die(f"BaseOS {path} still names another partition")
+
+
+ALL_OSES = [AmberELEC(), DarkOS(), ArkOS(), MustardOS(), Knulli(), Knulli2(), Rocknix(), BaseOS()]
 OS_BY_KEY = {o.key: o for o in ALL_OSES}
 
 
@@ -1747,6 +1956,9 @@ def show_plan(c: Choices):
     if c.pmamber:
         print(f"PortMaster: {c.portmaster[0] or 'latest release (downloaded on the real run)'} "
               f"in AmberELEC's roms/ports (p{c.n('AMB_ROMS')})")
+    if c.frontend:
+        print(f"Frontend: {c.frontend.name} {c.frontend_file[0] or 'latest release (downloaded on the real run)'} "
+              f"on BASEOS (p{c.n('BAS_ROMS')})")
     print(f"Partitions on {c.dev} ({hsize(c.total)}):")
     for p in c.lay.parts:
         print(f"  {p.line()}")
@@ -1893,17 +2105,22 @@ def fetch(url: str, limit: int) -> bytes:
     return data
 
 
+def latest_asset(api: str, pattern: str, what: str) -> tuple:
+    """(release tag, file name, url, "sha256:..." or "") of the asset of a GitHub release."""
+    try:
+        rel = json.loads(fetch(api, 8 * 1024 * 1024))
+        tag = rel["tag_name"]
+        asset = next(a for a in rel["assets"] if re.fullmatch(pattern, a["name"]))
+        return tag, asset["name"], asset["browser_download_url"], asset.get("digest") or ""
+    except (ValueError, KeyError, TypeError, StopIteration):
+        die(f"no {pattern} in the latest {what} release ({api})")
+
+
 def download_portmaster() -> tuple:
     """(release tag, PortMaster.zip) of the latest PortMaster-GUI release, checked against
     the SHA-256 GitHub lists for it."""
     log("Downloading the latest PortMaster release")
-    try:
-        rel = json.loads(fetch(PM_LATEST, 8 * 1024 * 1024))
-        tag = rel["tag_name"]
-        asset = next(a for a in rel["assets"] if a["name"] == PM_ASSET)
-        url, digest = asset["browser_download_url"], asset.get("digest") or ""
-    except (ValueError, KeyError, TypeError, StopIteration):
-        die(f"no {PM_ASSET} in the latest PortMaster release ({PM_LATEST})")
+    tag, _, url, digest = latest_asset(PM_LATEST, re.escape(PM_ASSET), "PortMaster")
     data = fetch(url, PM_MAX)
     if digest != "sha256:" + hashlib.sha256(data).hexdigest():
         die(f"{url}: SHA-256 is not the one GitHub lists ({digest or 'none'})")
@@ -1941,6 +2158,148 @@ def install_portmaster(data: bytes, ports: str):
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         z.extractall(ports)
     os.replace(f"{ports}/PortMaster/PortMaster.sh", f"{ports}/PortMaster.sh")
+
+
+# ---------------------------------------------------------------------------- frontends
+def sha256_file(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return "sha256:" + h.hexdigest()
+
+
+def fetch_file(url: str, path: str, limit: int):
+    """Download url to path (through path.part)."""
+    if not url.startswith("https://"):
+        die(f"not an https URL: {url}")
+    part = f"{path}.part"
+    try:
+        with urllib.request.urlopen(url, timeout=60) as r, open(part, "wb") as f:
+            total, done, shown = int(r.headers.get("Content-Length") or 0), 0, 0
+            if total > limit:
+                die(f"{url} is larger than {limit} bytes")
+            if total > shutil.disk_usage(os.path.dirname(path)).free:
+                die(f"not enough free space in {os.path.dirname(path)} for {hsize(total // S)}")
+            while True:
+                block = r.read(1 << 20)
+                if not block:
+                    break
+                done += len(block)
+                if done > limit:
+                    die(f"{url} is larger than {limit} bytes")
+                f.write(block)
+                if total and done * 10 // total > shown:
+                    shown = done * 10 // total
+                    print(f"  {shown * 10}%")
+        if total and done != total:
+            die(f"download cut short: {url} ({done} of {total} bytes)")
+        os.replace(part, path)
+    except (OSError, http.client.HTTPException, ValueError) as e:
+        die(f"download failed: {url}: {e}")
+    finally:
+        rm_f(part)
+    if "SUDO_UID" in os.environ:
+        os.chown(path, int(os.environ["SUDO_UID"]), int(os.environ["SUDO_GID"]))
+
+
+def seven_zip() -> str:
+    return next((t for t in ("7z", "7zz", "7za") if shutil.which(t)), "")
+
+
+def download_frontend(fe: Frontend) -> tuple:
+    """(release tag, archive path): the latest release, in IMGDIR (reused when its SHA-256 is
+    the one GitHub lists), checked."""
+    log(f"Looking up the latest {fe.name} release")
+    tag, name, url, digest = latest_asset(f"https://api.github.com/repos/{fe.repo}/releases/latest",
+                                          fe.asset, fe.name)
+    if "/" in name or not digest:
+        die(f"{fe.name} {tag}: GitHub lists no usable file or SHA-256 for {name}")
+    path = f"{IMGDIR}/{name}"
+    if os.path.isfile(path) and sha256_file(path) == digest:
+        print(f"{name} is already in {IMGDIR}")
+    else:
+        log(f"Downloading {name} to {IMGDIR}")
+        fetch_file(url, path, fe.max_size)
+        if sha256_file(path) != digest:
+            rm_f(path)
+            die(f"{url}: SHA-256 is not the one GitHub lists ({digest})")
+    frontend_files(fe, path)
+    print(f"{fe.name} {tag}: SHA-256 OK")
+    return tag, path
+
+
+def frontend_entries(path: str) -> list:
+    """[(name, size, is a directory, is a plain file or directory)] of an archive."""
+    if path.endswith(".zip"):
+        try:
+            with zipfile.ZipFile(path) as z:
+                return [(i.filename.rstrip("/"), i.file_size, i.is_dir(),
+                         stat.S_IFMT(i.external_attr >> 16) in (0, stat.S_IFREG, stat.S_IFDIR))
+                        for i in z.infolist()]
+        except (zipfile.BadZipFile, OSError) as e:
+            die(f"{path}: {e}")
+    r = run([seven_zip() or "7z", "l", "-slt", "-ba", "-sccUTF-8", path], check=False,
+            capture_output=True, text=True)
+    if r.returncode:
+        die(f"{path}: {r.stderr.strip() or r.stdout.strip()}")
+    out = []
+    for block in r.stdout.split("\n\n"):
+        f = dict(ln.split(" = ", 1) for ln in block.splitlines() if " = " in ln)
+        if "Path" in f:
+            # Attributes: Windows letters (D = directory), then the Unix mode if stored
+            win, _, unix = f.get("Attributes", "").partition(" ")
+            isdir = "D" in win or unix.startswith("d")
+            plain = "L" not in win and unix[:1] in ("", "-", "d") \
+                and not f.get("Symbolic Link") and not f.get("Hard Link")
+            out.append((f["Path"].rstrip("/"), int(f.get("Size") or 0), isdir, plain))
+    return out
+
+
+def frontend_files(fe: Frontend, path: str) -> dict:
+    """{name in the archive: path on BASEOS} of its files, checked."""
+    entries = frontend_entries(path)
+    tops = {name.split("/")[0] for name, *_ in entries}
+    if fe.strip and len(tops) != 1:
+        die(f"{path}: expected one top folder, found {len(tops)} (has {fe.name}'s layout changed?)")
+    files = {}
+    for name, _, isdir, plain in entries:
+        parts = name.split("/")
+        if not plain or ".." in parts or "" in parts or "." in parts \
+                or re.search(r'[\x00-\x1f<>:"|?*\\]', name):
+            die(f"{path}: unexpected entry {name!r}")
+        dst = "/".join(parts[1:] if fe.strip else parts)
+        if not isdir and dst and dst not in fe.skip:
+            files[name] = dst
+    if sum(size for _, size, *_ in entries) > fe.max_size:
+        die(f"{path} is too large unpacked")
+    if fe.marker not in files.values():
+        die(f"{path}: {fe.marker} is missing (has {fe.name}'s layout changed?)")
+    return files
+
+
+def install_frontend(fe: Frontend, path: str, dst: str):
+    files = frontend_files(fe, path)
+    if path.endswith(".zip"):
+        with zipfile.ZipFile(path) as z:
+            for i in z.infolist():
+                name = i.filename.rstrip("/")
+                if i.is_dir():                      # empty folders too (Roms/..., Saves/...)
+                    rel = name.split("/", 1)[1] if fe.strip and "/" in name else "" if fe.strip else name
+                    os.makedirs(f"{dst}/{rel}", exist_ok=True)
+                elif name in files:
+                    out = f"{dst}/{files[name]}"
+                    os.makedirs(os.path.dirname(out), exist_ok=True)
+                    with z.open(i) as src, open(out, "wb") as f:
+                        shutil.copyfileobj(src, f, 1 << 20)
+    else:
+        if fe.strip or fe.skip:
+            die("internal: strip/skip are for zip archives")
+        run([seven_zip(), "x", "-y", "-bd", "-bso0", f"-o{dst}", path])
+    for out in files.values():
+        if not os.path.isfile(f"{dst}/{out}"):
+            die(f"{fe.name}: {out} was not unpacked")
+    print(f"  {len(files)} files")
 
 
 # ---------------------------------------------------------------------------- settings
@@ -2138,6 +2497,8 @@ def preflight(c: Choices):
     c.total = int(output(["blockdev", "--getsz", c.dev]))
     if c.pmamber:                                  # last: the other checks need no network
         c.portmaster = download_portmaster()
+    if c.frontend:
+        c.frontend_file = download_frontend(c.frontend)
 
 
 def check_card(dev: str):
@@ -2379,6 +2740,8 @@ def main(argv: list):
     if opts["backup"]:
         if opts["pmamber"]:
             die("--pmamber only works when building a card, not with --backup")
+        if opts["frontend"]:
+            die("--frontend only works when building a card, not with --backup")
         backup(opts["dev"], os.path.abspath(opts["backup"]))
         return
     c = Choices(opts)

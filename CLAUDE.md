@@ -4,7 +4,7 @@ Builds a multi-boot SD card with 2 to 6 OSes for one device (`--device`; up to o
 than the device's keys: G350 6, RGB30 4, CubeXX 3). `--os` is
 required and must name them; there is no "all" default:
 the G350 (RK3326; dArkOS, AmberELEC, ArkOS, knulli, MustardOS, ROCKNIX; the default), the
-RGB30 (RK3566; dArkOS, ArkOS, knulli, ROCKNIX) or the RG CubeXX (H700; knulli, MustardOS, ROCKNIX). Everything lives in `src/`: `flash-dualboot.py` (Python 3.8+,
+RGB30 (RK3566; dArkOS, ArkOS, knulli, ROCKNIX) or the RG CubeXX (H700; BaseOS, knulli, MustardOS, ROCKNIX). Everything lives in `src/`: `flash-dualboot.py` (Python 3.8+,
 standard library only), one JSON file per device (`devices/`), the boot command templates
 (`boot/`), its three G350 boot.ini templates and the `multiboot-next` template.
 
@@ -18,7 +18,7 @@ one. A new device needs a JSON file and, as the partition order is code, a layou
 in `LAYOUTS` (`layout_g350` / `layout_rgb30` / `layout_cubexx`), named by its `layout` field.
 The ROM partition sizes come from a dry run of the layout function (`Layout` with
 `rom_sizes=None`), so it must place the same fixed partitions on both calls. One class per OS
-(`AmberELEC`, `DarkOS`, `ArkOS`, `MustardOS`, `Knulli`, `Rocknix`) holds its run steps
+(`AmberELEC`, `DarkOS`, `ArkOS`, `MustardOS`, `Knulli`, `Rocknix`, `BaseOS`) holds its run steps
 (`fix_fs`, `prepare`, `verify`) and `tools`; its U-Boot commands are in
 `src/boot/<os>.<bootmode>.cmd` (`@BOOTX@`/`@ROOT@`/`@ROOT_PU@`/`@DTB@` placeholders) and the
 key-reading blocks in `src/boot/keys.<bootmode>.cmd`. Partition numbers are
@@ -67,7 +67,8 @@ For the G350 with ROCKNIX, also run the combinations that include `rocknix`. Car
 target (`truncate -s 128G card128`; `blockdev --getsz` reads its size).
 
 For the CubeXX, run `--device cubexx` for `knulli,mustardos`, `knulli,rocknix`,
-`mustardos,rocknix` and `knulli,mustardos,rocknix` with each default (the same sfdisk
+`mustardos,rocknix`, `knulli,mustardos,rocknix` and every 2-3 OS combination with `baseos`
+(15 more plans) with each default (the same sfdisk
 check; `knulli,mustardos` output must not change when adding ROCKNIX features). Without root, the env code can be checked against the images
 (`env_read`/`env_build`); `fw_printenv -l /tmp -c <config>` reads a
 built env (config line `<file> 0x0 0x20000`).
@@ -268,6 +269,24 @@ the GPT layout below then replaced that).
     update.sh writes ROCKNIX's U-Boot). `install_next` only with `c.scr`. ROCKNIX's
     initramfs enters USB recovery if Vol- is still held.
 
+- **BaseOS (`BaseOS`, 1.5.4; tested on a CubeXX without a frontend, on a
+  knulli + MustardOS + BaseOS card; not yet: frontends (so controls, sound, Wi-Fi), other
+  combinations)**. Made to own the card:
+  - `baseos-boot-migrate` writes its boot loader to sector 16, the boot package and p4
+    (SHARE here); `native-health` writes sector 16; `baseos-update`/`gptslot` flip GPT entry 5;
+    `expand-storage`/`gptgrow` grow and format p7. All in `REMOVED` (callers test `-x`/`-e`).
+    Never put them back on a shared card.
+  - `patch_root` rewrites `mmcblk0p5/p6/p7` in its scripts to `BAS_ROOT/BAS_DATA/BAS_ROMS`
+    (in one pass, as old and new numbers overlap) and dies on any other `mmcblk0` use
+    or one in a binary; `verify` scans again. No ramdisk, so `root=` picks the root.
+  - Its kernel is gzip (only BaseOS's U-Boot gunzips): `boot_image` unpacks it (SHA-256
+    equals `BOOT_KERNEL_SHA256` in its manifest) into an uncompressed, ramdisk-less image.
+  - knulli's control dtb, differing from BaseOS's in: `gpio_keys` label (`fdt set ...
+    ANBERNIC-keys`), LCD timing, OPPs, USB `late` status, model.
+  - Its p2 FAT claims 128M on a 32M partition: never mount it (`BAS_RES`, only there when
+    it is `boot-resource`). BASEOS stays FAT32 (its scripts mount vfat first).
+  - 4 OSes would need a third key and more than 16 GPT entries.
+
 ## One-shot next boot (`multiboot-next`)
 
 - Only in the `boot.scr` modes (`scr-g350`, `scr-rgb30`); `ini` mode is unchanged until
@@ -328,6 +347,20 @@ the GPT layout below then replaced that).
   2026.11.17 `installer.sh`; AmberELEC's `/roms` is `/storage/roms`, `/portmaster` points
   to `/roms/ports/PortMaster`; its `autostart.sh` copies its own ports to `homebrew`).
 - Not tested on a device.
+
+## BaseOS frontends (`--frontend`)
+
+- `FRONTENDS` (nextui, spruceos, slot); `Choices` requires `baseos`. `download_frontend` runs last
+  in `preflight` (`--plan` uses no network): the repo's `releases/latest`, the asset
+  matching the regex, kept in `IMGDIR` and reused when its SHA-256 equals GitHub's `digest`.
+  `frontend_files` checks every entry (no links, `..`, FAT-illegal names; the marker file
+  BaseOS looks for). zip by Python, 7z by `7z`/`7zz`/`7za`, onto BASEOS in `BaseOS.prepare`.
+- BASEOS is mounted `quiet,utf8`: 7z sets modes (FAT has none), and names are not all ASCII.
+- Slot's `System/bootlogo.bmp` is skipped: its launcher installs it on the partition named
+  `boot-resource` (the default OS's). NextUI's and spruceOS's boot logo apps use p2.
+- `min_size` is checked in `make_layout` (spruceOS unpacks to 3.3G and more on first boot).
+- Real releases tested (NextUI 6.15.0, spruceOS 4.6.0, Slot 1.16.0): download, checks,
+  unpacking, fit on FAT32. Not tested on a device.
 
 ## Boot scripts
 

@@ -1,13 +1,15 @@
 Diagrams and full-card partition tables: [partition layouts](Partition-layouts#rg-cubexx).
 
-`--device cubexx` builds a card with 2 or 3 of knulli, MustardOS and ROCKNIX
-(ROCKNIX tested on Vol+ of a three-OS card, see [ROCKNIX on the CubeXX](#rocknix-and-the-cubexx)).
+`--device cubexx` builds a card with 2 or 3 of BaseOS, knulli, MustardOS and ROCKNIX
+(ROCKNIX tested on Vol+ of a three-OS card, see [ROCKNIX on the CubeXX](#rocknix-and-the-cubexx);
+[BaseOS](#baseos) tested without a frontend).
 Images (in `img/`):
 
 - `knulli-h700-rg-cubexx-scarab-20260511.img` (always needed: the U-Boot comes from it)
 - `MustardOS_RGCUBEXX-H_2606.0_ANDROMEDA-db2a3bd0.img`
 - `ROCKNIX-H700.aarch64-20261101-DDR3.img` (only its kernel, dtb and system are used,
   not its DDR3 U-Boot)
+- `baseos-rgcubexx.img` (1.5.4; its own boot loader is not used)
 
 ```sh
 python3 src/flash-dualboot.py --plan --device cubexx --os knulli,mustardos
@@ -15,11 +17,11 @@ sudo python3 src/flash-dualboot.py --device cubexx --os knulli,mustardos --defau
 ```
 
 The `--default` OS boots with no key held; hold **Vol-** at power-on for the next one
-(in the order knulli, MustardOS, ROCKNIX) and **Vol+** for the third.
+(in the order BaseOS, knulli, MustardOS, ROCKNIX) and **Vol+** for the third.
 
 ## How it works
 
-Both images boot with the same Allwinner vendor U-Boot 2018.05 and the same stock
+knulli's and MustardOS's images boot with the same Allwinner vendor U-Boot 2018.05 and the same stock
 4.9.170 kernel, packed with each OS's ramdisk in an Android boot image. There is no
 boot script: that U-Boot finds partitions by **GPT name** and always runs
 `run setargs_mmc boot_normal` (it rewrites `bootcmd` itself). The card gets:
@@ -93,6 +95,66 @@ Known limits:
   no `bootlogo.bmp`.
 - Not yet checked: suspend, ROCKNIX as default or on Vol-, and the two-OS cards. If ROCKNIX doesn't start,
   the default OS boots instead (or, with ROCKNIX as default, nothing).
+
+## BaseOS
+
+**Tested** on a knulli + MustardOS + BaseOS card without a frontend. Not yet: a frontend (so
+its controls, sound and Wi-Fi), BaseOS as default, other combinations.
+
+[BaseOS](https://github.com/pvaibhav/BaseOS) is a minimal OS that
+starts a frontend. It ships none: add one with [`--frontend`](#frontends---frontend).
+
+```sh
+sudo python3 src/flash-dualboot.py --device cubexx --os knulli,mustardos,baseos --default knulli --frontend spruceos /dev/sdb
+```
+
+BaseOS expects the card to itself, so the script changes it:
+
+- its kernel (the stock 4.9.170) is unpacked into a new Android boot image, as knulli's
+  U-Boot can't start a compressed one;
+- its scripts name p5, p6 and p7, which belong to other OSes here: they get this card's
+  numbers;
+- its fast boot loader installer, updater, first-boot expansion and diagnostics are
+  removed. They write the boot area and p4 (knulli's games), change the partition table
+  and format p7. If a newer BaseOS release uses the card in a way the script doesn't know,
+  the build stops.
+
+Known limits:
+
+- **No BaseOS updates**: a `.bosupd` file is ignored. Rebuild the card for a new BaseOS
+  (this erases it).
+- **No fast loader**: it starts through the vendor U-Boot, slower than BaseOS's own card.
+- BaseOS prefers a card in the second slot (TF2) over its BASEOS partition.
+- Holding **MENU** at power-on starts its USB storage mode, which shares only BASEOS (or
+  the TF2 card).
+- It uses knulli's device tree (screen timing, CPU speeds), with the controls' name
+  changed to the one in BaseOS's own.
+
+### Frontends (`--frontend`)
+
+`--frontend NAME` downloads that frontend's latest release from GitHub and installs it on
+BASEOS. BaseOS runs one frontend, so name one.
+
+| `--frontend` | Frontend | Download | Systems and CubeXX support |
+| --- | --- | --- | --- |
+| `nextui` | [NextUI](https://nextui.loveretro.games) | about 240 MB | Multi-system; its H700 version (6.15.0 or later) |
+| `spruceos` | [spruceOS](https://spruceui.github.io) | about 1.6 GB | Multi-system; has a CubeXX profile. Needs `7z` and 8 GB per OS on the card |
+| `slot` | [Slot](https://github.com/slot-cfw/slot) | about 14 MB | GB, GBC and GBA only. CubeXX isn't on its supported list, but its code knows the CubeXX's stick, screen and name |
+
+- The download and its SHA-256 check happen before the card is erased. The archive stays in
+  `img/` and is used again while it is still the latest release. `--plan` downloads nothing.
+- NextUI and spruceOS finish installing on BaseOS's first start, so that one takes longer.
+- BaseOS's own notes are on BASEOS as `README-BaseOS.txt`, its settings as `baseos.conf`.
+- **Boot logo tools:** NextUI's *Bootlogo* and spruceOS's *BootLogo* write to p2, which here is
+  another OS's or isn't a FAT partition. At worst they replace MustardOS's boot logo (they
+  keep a copy), and NextUI's can leave an unused file on ROCKNIX's partition. Slot would
+  install its logo by itself on the default OS's partition, so the script leaves out
+  `System/bootlogo.bmp`; a Slot update can bring it back.
+- spruceOS's *Firmware Update* and Slot can download a BaseOS update; it is ignored here.
+- **By hand:** without `--frontend`, copy one to the root of BASEOS yourself: NextUI's `-all`
+  zip unpacked (leave `MinUI.zip` and the `.pakz` files packed), spruceOS's `.7z` unpacked, or
+  the contents of Slot's `slot-<version>` folder. See BaseOS's
+  [frontend guide](https://github.com/pvaibhav/BaseOS#frontends).
 
 ## ROCKNIX on its own card (CubeXX)
 

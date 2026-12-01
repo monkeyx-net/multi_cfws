@@ -7,7 +7,7 @@ power-on to pick the OS.
 | --- | --- | --- | --- |
 | [G350](https://github.com/monkeyx-net/multi_cfws/wiki/G350) (RK3326) | `amberelec arkos darkos knulli mustardos rocknix` | 2–6 | dArkOS (with `rocknix`: ROCKNIX instead) |
 | [RGB30](https://github.com/monkeyx-net/multi_cfws/wiki/RGB30) (RK3566) | `arkos darkos knulli rocknix` | 2–4 | knulli |
-| [RG CubeXX](https://github.com/monkeyx-net/multi_cfws/wiki/RG-CubeXX) (H700) | `knulli mustardos rocknix` | 2–3 | knulli |
+| [RG CubeXX](https://github.com/monkeyx-net/multi_cfws/wiki/RG-CubeXX) (H700) | `baseos knulli mustardos rocknix` | 2–3 | knulli |
 
 On the G350 and RGB30, `knulli2` adds a second knulli version with its own ROMs (untested,
 [details](https://github.com/monkeyx-net/multi_cfws/wiki/G350#two-knulli-versions-knulli2)).
@@ -57,6 +57,12 @@ table, get:
 only works with `amberelec` in `--os`
 ([details](https://github.com/monkeyx-net/multi_cfws/wiki/G350#portmaster-on-amberelec---pmamber)).
 
+## Frontends for BaseOS
+
+`--frontend nextui`, `spruceos` or `slot` downloads that frontend and installs it for BaseOS
+(CubeXX). It only works with `baseos` in `--os`
+([details](https://github.com/monkeyx-net/multi_cfws/wiki/RG-CubeXX#frontends---frontend)).
+
 ## Keeping settings
 
 `--backup DIR` copies each OS's system and Wi-Fi settings (not saves or ROMs) off a card,
@@ -74,9 +80,9 @@ sudo python3 src/flash-dualboot.py --os amberelec,darkos,mustardos --restore bac
   together. With ROCKNIX on the card, ArkOS, knulli and MustardOS are untested, so a
   six-OS card is too.
 - **RGB30:** dArkOS, knulli and ROCKNIX tested; ArkOS untested.
-- **RG CubeXX:** knulli and MustardOS tested; ROCKNIX tested on Vol+ with default knulli. On
-  these cards ROCKNIX must not be updated.
-- **Untested on a device:** the L1/R1/L2 keys, `multiboot-next`, `--pmamber`, and
+- **RG CubeXX:** knulli and MustardOS tested; ROCKNIX tested on Vol+ with default knulli
+  (on these cards it must not be updated); BaseOS tested without a frontend.
+- **Untested on a device:** the L1/R1/L2 keys, `multiboot-next`, `--pmamber`, `--frontend`, and
   backup/restore on a real card.
 
 ## More
