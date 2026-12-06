@@ -54,6 +54,7 @@ the last build). With the card in a reader:
 
 ```sh
 sudo sh src/multiboot-autoinstall -d /dev/sdX "Cave Story.zip"
+sudo sh src/multiboot-autoinstall -d /dev/sdX -p someport/base resource.iso
 ```
 
 Without `-d` it looks for the one disk with the card's disk ID (`5a3c9e71`, the same on every
