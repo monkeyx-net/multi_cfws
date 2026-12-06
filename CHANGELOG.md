@@ -4,6 +4,15 @@ Newest first. Not every version has a git tag; those before V0.6.1 were numbered
 afterwards. Trivial commits (link fixes, formatting, notes only) are left out. Test
 results are as of each commit.
 
+## V0.6.6 (2026-12-06)
+
+- **Files for a port on every OS** (`multiboot-autoinstall -p PORT/DIR FILE|FOLDER ...`):
+  copies files (overwritten) and folders (merged, other files kept) into `PORT/DIR` in the
+  ports folder of each OS where the port is installed; the others are skipped and listed.
+  `autoinstall.json` is now format 2 (a `kind` per target, with the ports folders): cards
+  built with V0.6.5 need rebuilding for the new script. Tested on a card image in a Linux
+  container, not on a device.
+
 ## V0.6.5 (2026-12-06)
 
 - **PortMaster autoinstall on every OS** (`multiboot-autoinstall`): every card now has

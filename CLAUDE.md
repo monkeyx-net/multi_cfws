@@ -361,13 +361,18 @@ the GPT layout below then replaced that).
   `$controlfolder/autoinstall`). Paths are from PortMaster-GUI's `installer.sh`,
   `harbourmaster/config.py` and `utils/pm_launch.txt`. ROCKNIX's and BaseOS's are unverified
   on a card. An empty label is not checked (MustardOS formats ROMS on first boot).
+- `-p PORT/DIR` uses the `ports` candidates (each OS class's `ports`, the ports folder:
+  harbourmaster's `ports_dir`): copies only where `PORT` exists, creates `DIR`, overwrites
+  files (via `.part`) and merges folders (`cp -R src/.`). JSON format 2: every target has
+  `kind` (`portmaster`/`ports`) as its first key; the script accepts format 2 only.
 - The script parses the JSON with `sed`: keep one target per line, the key order and no
   quotes/commas in values (`autoinstall_json` checks folder names). It finds the card by
   disk ID (MBR offset 440, GPT 568), checks each partition's blkid TYPE/LABEL, uses an
   existing mount (the running OS's; remounted rw, then ro again), skips folders reached
   through a symlink and copies via a `.part` name.
 - Tested in a container on a sparse G350 image (loop devices, exFAT via FUSE, ext4, btrfs)
-  and the flash-side install with `install_autoinstall`. Not tested on a device.
+  and the flash-side install with `install_autoinstall`; `-p` on a sparse RGB30 image. Not
+  tested on a device.
 
 ## BaseOS frontends (`--frontend`)
 

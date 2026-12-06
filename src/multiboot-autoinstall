@@ -1,12 +1,16 @@
 #!/bin/sh
 # multiboot-autoinstall: copy PortMaster ports (zip files) into the autoinstall folder of
-# every OS on a multi-boot card built by multi_cfws; PortMaster installs them when it next starts.
+# every OS on a multi-boot card built by multi_cfws; PortMaster installs them when it next
+# starts. With -p, copy files or folders into a port's folder on every OS instead.
 #   multiboot-autoinstall [-c autoinstall.json] [-d DISK] [-n] FILE.zip [FILE.zip ...]
+#   multiboot-autoinstall [-c autoinstall.json] [-d DISK] [-n] -p PORT/DIR FILE|FOLDER ...
+#   -p PORT/DIR  into ports/PORT/DIR of each OS that has the port (PORT exists; DIR is
+#            created); files are overwritten, folders merged into what is there
 #   -c FILE  the card's autoinstall.json (default: the one beside this script)
 #   -d DISK  the card: /dev/sdX on a PC (default: the only disk with this card's disk ID)
-#   -n       only show where the files would go
+#   -n       only show where they would go
 # Runs on the device from any of its OSes (bash or sh), or on a Linux PC with the card in
-# a reader. Needs root. An OS without PortMaster is skipped and listed.
+# a reader. Needs root. An OS without PortMaster (or without the port) is skipped and listed.
 # Exit status: 0 done, 1 error or nothing copied, 2 usage.
 set -u
 
@@ -15,14 +19,16 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 
 die() { echo "$PROG: $*" >&2; exit 1; }
 warn() { echo "$PROG: $*" >&2; }
-usage() { sed -n '4,7s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+usage() { sed -n '5,11s/^# \{0,1\}//p' "$0" >&2; exit 2; }
 
 cfg=
 disk=
 dry=
-while getopts c:d:nh opt; do
+port=
+while getopts c:d:np:h opt; do
   case $opt in
     c) cfg=$OPTARG ;;
+    p) port=$OPTARG ;;
     d) disk=$OPTARG ;;
     n) dry=1 ;;
     *) usage ;;
@@ -39,16 +45,32 @@ if [ -z "$cfg" ]; then
 fi
 [ -f "$cfg" ] || die "$cfg not found"
 
-# ------------------------------------------------------------------ the zip files
-for z in "$@"; do
-  [ -f "$z" ] || die "$z: not a file"
-  case $z in
-    *.zip|*.ZIP|*.Zip) ;;
-    *) die "$z: not a .zip (PortMaster's autoinstall takes port zips)" ;;
+# ------------------------------------------------------------------ what to copy
+if [ -n "$port" ]; then
+  kind=ports
+  port=$(printf '%s' "$port" | sed 's|/*$||')     # someport/base/ -> someport/base
+  case "/$port/" in
+    //|*[!A-Za-z0-9._/\ +-]*|*/../*|*/./*|*//*) die "-p $port: give a folder in ports, like someport/base" ;;
   esac
-  magic=$(dd if="$z" bs=1 count=2 2>/dev/null)
-  [ "$magic" = PK ] || die "$z: not a zip file"
-done
+  case $port in /*) die "-p $port: give it relative to the ports folder, like someport/base" ;; esac
+  ptop=${port%%/*}                                 # the port's own folder: must be there
+  for z in "$@"; do
+    if [ -L "$z" ]; then die "$z: is a symlink"; fi
+    [ -f "$z" ] || [ -d "$z" ] || die "$z: not a file or folder"
+    case $(basename "$z") in .|..|/) die "$z: name the file or folder itself" ;; esac
+  done
+else
+  kind=portmaster
+  for z in "$@"; do
+    [ -f "$z" ] || die "$z: not a file"
+    case $z in
+      *.zip|*.ZIP|*.Zip) ;;
+      *) die "$z: not a .zip (PortMaster's autoinstall takes port zips; for other files use -p)" ;;
+    esac
+    magic=$(dd if="$z" bs=1 count=2 2>/dev/null)
+    [ "$magic" = PK ] || die "$z: not a zip file"
+  done
+fi
 
 [ "$(id -u)" = 0 ] || die "run as root (it mounts the card's partitions)"
 
@@ -61,7 +83,7 @@ field() {  # field KEY LINE: a value of a target line (string or number)
   printf '%s\n' "$2" | sed -n "s/.*\"$1\": \"\{0,1\}\([^\",}]*\)\"\{0,1\}[,}].*/\1/p"
 }
 
-grep -q '^  "format": 1,' "$cfg" || die "$cfg: not an autoinstall.json this script knows"
+grep -q '^  "format": 2,' "$cfg" || die "$cfg: not an autoinstall.json this script knows"
 device=$(top device)
 table=$(top table)
 diskid=$(top disk_id)
@@ -72,9 +94,9 @@ case $table in
 esac
 echo "$diskid" | grep -q '^[0-9a-f]\{8\}$' || die "$cfg: bad disk_id '$diskid'"
 id_hex=$(echo "$diskid" | sed 's/\(..\)\(..\)\(..\)\(..\)/\4\3\2\1/')   # as stored (little endian)
-targets=$(grep '^    {"os": ' "$cfg")
-[ -n "$targets" ] || die "$cfg: no targets"
-oses=$(printf '%s\n' "$targets" | sed 's/^    {"os": "\([a-z0-9]*\)".*/\1/' | awk '!seen[$0]++')
+targets=$(grep "^    {\"kind\": \"$kind\", \"os\": " "$cfg")
+[ -n "$targets" ] || die "$cfg: no $kind targets"
+oses=$(printf '%s\n' "$targets" | sed 's/^    {"kind": "[a-z]*", "os": "\([a-z0-9]*\)".*/\1/' | awk '!seen[$0]++')
 
 # ------------------------------------------------------------------ the card
 disk_id() { dd if="$1" bs=1 skip="$id_at" count=4 2>/dev/null | od -An -tx1 | tr -d ' \n'; }
@@ -202,14 +224,15 @@ for os in $oses; do
       fi
     fi
     if ! open_part "$dev" "$fstype"; then why="$why; cannot mount p$part ($fstype)"; continue; fi
-    if [ ! -d "$root/$dir" ] || ! no_links "$root" "$dir" || ! no_links "$root" "$dir/autoinstall"; then
-      why="$why; no $where"
+    if [ "$kind" = ports ]; then sub=$port; need="$dir/$ptop"; else sub=autoinstall; need=$dir; fi
+    if [ ! -d "$root/$need" ] || ! no_links "$root" "$dir/$sub"; then
+      why="$why; no $where${port:+/$ptop}"
       release
       continue
     fi
-    dst="$root/$dir/autoinstall"
+    dst="$root/$dir/$sub"
     if [ -n "$dry" ]; then
-      add "$name: would copy to $where/autoinstall"
+      add "$name: would copy to $where/$sub"
       done_os=1
       release
       break
@@ -219,31 +242,45 @@ for os in $oses; do
     for z in "$@"; do
       [ -n "$ok" ] || break
       b=$(basename "$z")
-      # PortMaster only picks up *.zip: copy under another name first, so a half-copied
-      # file is never installed.
-      if cp "$z" "$dst/.$b.part" && mv -f "$dst/.$b.part" "$dst/$b"; then :; else
-        rm -f "$dst/.$b.part"; ok=
+      if [ -d "$z" ]; then
+        # a folder: merged into the one there (files of the same name are replaced)
+        if [ -L "$dst/$b" ] || { [ -e "$dst/$b" ] && [ ! -d "$dst/$b" ]; }; then ok=; break; fi
+        mkdir -p "$dst/$b" && cp -R "$z/." "$dst/$b/" || ok=
+      else
+        # Copied under another name first, so a half-copied file is never used (PortMaster
+        # only picks up *.zip) and an old copy stays until the new one is complete.
+        if [ -L "$dst/$b" ] || [ -d "$dst/$b" ]; then ok=; break; fi
+        if cp "$z" "$dst/.$b.part" && mv -f "$dst/.$b.part" "$dst/$b"; then :; else
+          rm -f "$dst/.$b.part"; ok=
+        fi
       fi
     done
     sync
     release
     if [ -n "$ok" ]; then
-      add "$name: copied to $where/autoinstall"
+      add "$name: copied to $where/$sub"
       copied=$((copied + 1))
     else
-      add "$name: FAILED to copy to $where/autoinstall (full, or read-only?)"
+      add "$name: FAILED to copy to $where/$sub (full, read-only, or a name clash?)"
       failed=$((failed + 1))
     fi
     done_os=1
     break
   done 3<<EOF
-$(printf '%s\n' "$targets" | grep "^    {\"os\": \"$os\",")
+$(printf '%s\n' "$targets" | grep "^    {\"kind\": \"$kind\", \"os\": \"$os\",")
 EOF
-  [ -n "$done_os" ] || add "$name: skipped, no PortMaster found (${why#; })"
+  if [ -z "$done_os" ]; then
+    if [ "$kind" = ports ]; then add "$name: skipped, port $ptop not installed (${why#; })"
+    else add "$name: skipped, no PortMaster found (${why#; })"; fi
+  fi
 done
 
 printf '%s' "$report"
 [ -n "$dry" ] && exit 0
 [ "$failed" -eq 0 ] || exit 1
-[ "$copied" -gt 0 ] || die "nothing copied: no OS on this card has PortMaster yet"
-echo "PortMaster installs them the next time it starts in each OS."
+if [ "$kind" = ports ]; then
+  [ "$copied" -gt 0 ] || die "nothing copied: no OS on this card has the port $ptop"
+else
+  [ "$copied" -gt 0 ] || die "nothing copied: no OS on this card has PortMaster yet"
+  echo "PortMaster installs them the next time it starts in each OS."
+fi

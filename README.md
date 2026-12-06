@@ -61,7 +61,8 @@ only works with `amberelec` in `--os`
 
 Each OS on the card gets `multiboot-autoinstall`. It copies a port zip into the PortMaster
 `autoinstall` folder of every OS that has PortMaster, from any OS on the card or from a PC:
-`multiboot-autoinstall "Cave Story.zip"`
+`multiboot-autoinstall "Cave Story.zip"`. With `-p` it copies files a port needs into that
+port's folder on every OS: `multiboot-autoinstall -p someport/base resource.iso`
 ([details](https://github.com/monkeyx-net/multi_cfws/wiki/PortMaster-autoinstall)).
 
 ## Frontends for BaseOS
