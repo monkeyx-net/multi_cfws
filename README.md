@@ -57,6 +57,13 @@ table, get:
 only works with `amberelec` in `--os`
 ([details](https://github.com/monkeyx-net/multi_cfws/wiki/G350#portmaster-on-amberelec---pmamber)).
 
+## PortMaster ports on every OS
+
+Each OS on the card gets `multiboot-autoinstall`. It copies a port zip into the PortMaster
+`autoinstall` folder of every OS that has PortMaster, from any OS on the card or from a PC:
+`multiboot-autoinstall "Cave Story.zip"`
+([details](https://github.com/monkeyx-net/multi_cfws/wiki/PortMaster-autoinstall)).
+
 ## Frontends for BaseOS
 
 `--frontend nextui`, `spruceos` or `slot` downloads that frontend and installs it for BaseOS
@@ -82,12 +89,12 @@ sudo python3 src/flash-dualboot.py --os amberelec,darkos,mustardos --restore bac
 - **RGB30:** dArkOS, knulli and ROCKNIX tested; ArkOS untested.
 - **RG CubeXX:** knulli and MustardOS tested; ROCKNIX tested on Vol+ with default knulli
   (on these cards it must not be updated); BaseOS tested without a frontend.
-- **Untested on a device:** the L1/R1/L2 keys, `multiboot-next`, `--pmamber`, `--frontend`, and
+- **Untested on a device:** the L1/R1/L2 keys, `multiboot-next`, `multiboot-autoinstall`, `--pmamber`, `--frontend`, and
   backup/restore on a real card.
 
 ## More
 
 - [Wiki](https://github.com/monkeyx-net/multi_cfws/wiki): how each device's card works, known
-  issues, `multiboot-next`, source files
+  issues, `multiboot-next`, `multiboot-autoinstall`, source files
 - [Partition layouts](https://github.com/monkeyx-net/multi_cfws/wiki/Partition-layouts): diagrams and tables
 - [Changelog](CHANGELOG.md)

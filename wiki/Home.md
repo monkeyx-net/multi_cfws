@@ -6,6 +6,7 @@ is the short version.
 - [Installing the tools](Installing-the-tools)
 - [Settings backup](Settings-backup): `--backup`, `--restore`
 - [Booting another OS once](Booting-another-OS-once): `multiboot-next`
+- [PortMaster autoinstall](PortMaster-autoinstall): `multiboot-autoinstall`, one port zip to every OS
 - [G350](G350): layout, ROCKNIX, knulli, MustardOS, notes
 - [ArkOS](ArkOS) (G350 and RGB30)
 - [RGB30](RGB30)

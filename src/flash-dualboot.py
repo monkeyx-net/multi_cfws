@@ -912,6 +912,9 @@ class OS:
     tools: tuple = ()
     boot_ini = ""
     settings: tuple = ()
+    # Where PortMaster may be on this OS's partitions, for multiboot-autoinstall (first
+    # found wins): (role, fstype, label or "" if not fixed, PortMaster folder on it).
+    portmaster: tuple = ()
 
     def branch(self, c: Choices) -> str:
         path = f"{BOOT_DIR}/{self.boot_key or self.key}.{c.bootmode}.cmd"
@@ -971,6 +974,7 @@ class AmberELEC(OS):
     copied = ("AMB_BOOT", "AMB_STOR")
     roms = ("AMB_ROMS", "GAMES", "AmberELEC roms")   # AmberELEC creates its folders via tmpfiles.d
     tools = ("e2fsck", "resize2fs", "debugfs", "dumpe2fs")
+    portmaster = (("AMB_ROMS", "exfat", "GAMES", "ports/PortMaster"),)       # /roms/ports
     # /storage. Wi-Fi: connman (networks with their passphrases in .cache/connman; wifi.*
     # also in distribution.conf). userconfig-setup only adds missing defaults on first
     # boot (rsync --ignore-existing), so restored files are kept.
@@ -1016,6 +1020,9 @@ class DarkOS(OS):
     roms = ("DRK_ROMS", "EASYROMS", "dArkOS roms")
     tools = ("btrfs", "tar")
     boot_ini = "/boot.ini"
+    # /roms/tools (PortMaster's /opt/system/Tools), else a real folder on the root fs
+    portmaster = (("DRK_ROMS", "exfat", "EASYROMS", "tools/PortMaster"),
+                  ("DRK_ROOT", "btrfs", "", "opt/system/Tools/PortMaster"))
     # Root fs, as its own "Backup dArkOS Settings.sh" (without RetroArch, Kodi and the
     # amiberry savestates) plus volume and brightness. Wi-Fi: NetworkManager keyfiles
     # (root 0600). The ~/.config flag files are what its restore script rebuilds from
@@ -1107,6 +1114,8 @@ class ArkOS(OS):
     roms = ("ARK_ROMS", ARK_ROMS_LABEL, "ArkOS roms")
     tools = ("e2fsck", "resize2fs", "fatlabel", "tar")
     boot_ini = "/boot.ini"
+    portmaster = (("ARK_ROMS", "exfat", ARK_ROMS_LABEL, "tools/PortMaster"),
+                  ("ARK_ROOT", "ext4", "", "opt/system/Tools/PortMaster"))
     # Root fs, as its own "Backup ArkOS Settings.sh" (without RetroArch, Kodi and the
     # amiberry savestates) plus volume and brightness. Wi-Fi: NetworkManager keyfiles
     # (root 0600). The ~/.config flag files are what its restore script rebuilds from
@@ -1213,6 +1222,7 @@ class MustardOS(OS):
     key, name, prefix = "mustardos", "MustardOS", "MUS"
     copied = ("MUS_BOOT", "MUS_ROOT", "MUS_ABOOT")    # ABOOT: CubeXX Android boot image
     roms = ("MUS_ROM", "ROMS", "MustardOS roms")      # MustardOS reformats it on first boot
+    portmaster = (("MUS_ROM", "exfat", "", "MUOS/PortMaster"),)     # /mnt/mmc (label: its format)
     # /opt/muos/config, without what its own settings backup leaves out (script/archive/
     # settings.sh) and boot/ (factory_reset=1 must stay: the first boot formats ROMS).
     # Wi-Fi: wpa_supplicant from the profiles in ROMS:/MUOS/network, lost in that format;
@@ -1299,6 +1309,7 @@ class Knulli(OS):
     label, share = "KNULLI", "SHARE"                  # filesystem labels (label= in bootargs)
     copied = ("KNU_BOOT", "KNU_ABOOT")                # ABOOT: CubeXX Android boot image
     roms = ("KNU_SHARE", "SHARE", "knulli /userdata")   # what knulli's autoresize would leave
+    portmaster = (("KNU_SHARE", "exfat", "SHARE", "system/.local/share/PortMaster"),)   # $XDG_DATA_HOME
     # /userdata/system (its factory reset moves that aside). Wi-Fi: connman, rebuilt every
     # boot from wifi*.ssid/key in knulli.conf; S12populateshare keeps knulli.conf and
     # es_settings.cfg if present. S08connman runs before /userdata is mounted and reads
@@ -1374,6 +1385,7 @@ class Knulli2(Knulli):
     label, share = "KNULLI2", "SHARE2"
     copied = ("KNU2_BOOT",)
     roms = ("KNU2_SHARE", "SHARE2", "knulli2 /userdata")
+    portmaster = (("KNU2_SHARE", "exfat", "SHARE2", "system/.local/share/PortMaster"),)
     tools = ("fatlabel",)
     settings = tuple(replace(st, role="KNU2_SHARE", prev_label="KNULLI2") for st in Knulli.settings)
 
@@ -1391,6 +1403,12 @@ class Rocknix(OS):
     copied = ("RNX_BOOT", "RNX_STOR")
     roms = ("RNX_ROMS", "GAMES", "ROCKNIX roms")
     tools = ("e2fsck", "resize2fs", "debugfs", "unsquashfs")
+    # /storage/roms/ports: its games card (games-external) or /storage (games-internal).
+    # Not checked on a ROCKNIX card yet: every place it may be, in that order.
+    portmaster = (("RNX_ROMS", "exfat", "GAMES", "roms/ports/PortMaster"),
+                  ("RNX_ROMS", "exfat", "GAMES", "ports/PortMaster"),
+                  ("RNX_STOR", "ext4", "STORAGE", "games-internal/roms/ports/PortMaster"),
+                  ("RNX_STOR", "ext4", "STORAGE", "roms/ports/PortMaster"))
     # /storage. Wi-Fi: NetworkManager with iwd (keyfiles with the PSK, root 0600; wifi.*
     # also in system.cfg). Restored after prepare's /usr/config seeding (chksysconfig would
     # rsync it over system.cfg otherwise); after_restore puts the card's lines back.
@@ -1533,6 +1551,9 @@ class BaseOS(OS):
     optional = ("BAS_RES",)
     roms = ("BAS_ROMS", "BASEOS", "BaseOS frontend + roms")   # FAT32, as its own first boot
     tools = ("e2fsck", "mkfs.vfat")
+    # Only some frontends have PortMaster: spruceOS (Persistent/portmaster), TrimUI-style apps.
+    portmaster = (("BAS_ROMS", "vfat", "BASEOS", "Persistent/portmaster"),
+                  ("BAS_ROMS", "vfat", "BASEOS", "Apps/PortMaster"))
 
     def tools_for(self, c):
         return self.tools + ((seven_zip() or "7z",) if c.frontend and ".7z" in
@@ -1722,6 +1743,81 @@ def install_next(c: Choices, os_key: str, mountpoint: str):
     except OSError:
         pass                    # exFAT (knulli /userdata) has no modes: run it with sh
     print(f"--- multiboot-next for {osname(os_key)}: {next_path(os_key)}")
+
+
+# PortMaster autoinstall on every OS: multiboot-autoinstall (src/, the same file everywhere)
+# copies port zips into the PortMaster/autoinstall folder of each OS that has PortMaster,
+# using this card's autoinstall.json (written beside it). It works from any OS on the card
+# or from a PC with the card in a reader.
+AUTOINSTALL = "multiboot-autoinstall"
+AUTOINSTALL_JSON = "autoinstall.json"
+AUTOINSTALL_HOME = {  # where both go on each OS: (role, fstype, its mount on the OS, dir under it)
+    "amberelec": ("AMB_STOR", "ext4", "/storage", "/bin"),
+    "darkos": ("DRK_ROOT", "btrfs", "", "/usr/local/bin"),
+    "arkos": ("ARK_ROOT", "ext4", "", "/usr/local/bin"),
+    "mustardos": ("MUS_ROOT", "ext4", "", "/usr/local/bin"),
+    "knulli": ("KNU_SHARE", "exfat", "/userdata", ""),
+    "knulli2": ("KNU2_SHARE", "exfat", "/userdata", ""),
+    "rocknix": ("RNX_STOR", "ext4", "/storage", "/bin"),
+    "baseos": ("BAS_ROMS", "vfat", "BASEOS:", ""),           # the root of its FAT32 partition
+}
+
+
+def autoinstall_path(os_key: str) -> str:
+    _, _, mount, sub = AUTOINSTALL_HOME[os_key]
+    return f"{mount}{sub}/{AUTOINSTALL}"
+
+
+def autoinstall_json(c: Choices) -> str:
+    """This card's autoinstall.json: one target (partition + PortMaster folder) per line,
+    each OS's in the order they are tried. multiboot-autoinstall reads it with sed: keep
+    the layout (one target per line, these keys, no quotes or commas in values)."""
+    targets = []
+    for os_key in c.user_os:
+        for role, fstype, label, folder in OS_BY_KEY[os_key].portmaster:
+            if role in c.lay.n:
+                targets.append({"os": os_key, "name": osname(os_key), "part": c.n(role),
+                                "fstype": fstype, "label": label, "dir": folder})
+    head = {"format": 1, "device": c.device.name, "table": c.device.table, "disk_id": DISKID,
+            "default": c.default}
+    lines = ["{"] + [f"  {json.dumps(k)}: {json.dumps(v)}," for k, v in head.items()]
+    lines.append(f'  "oses": {json.dumps(c.user_os)},')
+    lines.append('  "targets": [')
+    lines += [f"    {json.dumps(t)}{',' if i < len(targets) - 1 else ''}" for i, t in enumerate(targets)]
+    lines += ["  ]", "}"]
+    text = "\n".join(lines) + "\n"
+    if json.loads(text)["targets"] != targets:
+        die("autoinstall.json does not read back")
+    for t in targets:
+        if not re.fullmatch(r"[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*", t["dir"]) or ".." in t["dir"].split("/"):
+            die(f"bad PortMaster folder for {t['name']}: {t['dir']}")
+    return text
+
+
+def install_autoinstall(c: Choices):
+    """multiboot-autoinstall and autoinstall.json on every OS, and a copy of the JSON in src/."""
+    text = autoinstall_json(c)
+    generated = f"{HERE}/{AUTOINSTALL_JSON}.generated"          # for use from a PC (gitignored)
+    write(generated, text)
+    if os.environ.get("SUDO_USER"):
+        run(["chown", f"{os.environ['SUDO_USER']}:", generated], check=False)
+    script = read(f"{HERE}/{AUTOINSTALL}")
+    for os_key in c.user_os:
+        role, fstype, _, sub = AUTOINSTALL_HOME[os_key]
+        opts = "compress=zlib:1" if fstype == "btrfs" else ""
+        log(f"{osname(os_key)}: {AUTOINSTALL} + {AUTOINSTALL_JSON} -> {autoinstall_path(os_key)} "
+            f"(p{c.n(role)})")
+        with mounted(c, c.part(role), fstype, f"ai-{os_key}", opts) as mnt:
+            d = mnt + sub
+            os.makedirs(d, exist_ok=True)
+            write(f"{d}/{AUTOINSTALL}", script)
+            write(f"{d}/{AUTOINSTALL_JSON}", text)
+            try:
+                os.chmod(f"{d}/{AUTOINSTALL}", 0o755)
+            except OSError:
+                pass                # FAT/exFAT have no modes: run it with sh or bash
+            if read(f"{d}/{AUTOINSTALL_JSON}") != text:
+                die(f"{osname(os_key)}: {AUTOINSTALL_JSON} did not read back")
 
 
 # ============================================================================ 5. boot script
@@ -1950,6 +2046,10 @@ def show_plan(c: Choices):
         print(f"Next:     multiboot-next OS boots OS once ({NEXT_FILE} on p{c.n('BOOTSEL')}; a held key wins)")
         for os_key in c.user_os:
             print(f"          {osname(os_key)}: {next_path(os_key)}")
+    print(f"Autoinstall: {AUTOINSTALL} ZIP copies ports to each OS's PortMaster/autoinstall")
+    for os_key in c.user_os:
+        where = ", ".join(f"p{c.n(r)}:{d}" for r, _, _, d in OS_BY_KEY[os_key].portmaster if r in c.lay.n)
+        print(f"          {osname(os_key)}: {autoinstall_path(os_key)} (PortMaster: {where})")
     if c.restore:
         have = [o.name for o, _ in restore_archives(c)] if os.path.isdir(c.restore) else []
         print(f"Restore:  {', '.join(have) or 'nothing'} settings from {c.restore}")
@@ -1990,6 +2090,8 @@ def print_plan(c: Choices, boot_cfg: str):
     if c.scr:
         print("\n---- multiboot-next (installed on each OS)")
         print(next_helper(c), end="")
+    print(f"\n---- {AUTOINSTALL_JSON} (installed on each OS beside {AUTOINSTALL})")
+    print(autoinstall_json(c), end="")
 
 
 # ============================================================================ 7. flash
@@ -2458,6 +2560,8 @@ def preflight(c: Choices):
             die(f"missing {HERE}/boot.ini.{o}")
     if c.scr and not os.path.isfile(f"{HERE}/multiboot-next"):
         die(f"missing {HERE}/multiboot-next")
+    if not os.path.isfile(f"{HERE}/{AUTOINSTALL}"):
+        die(f"missing {HERE}/{AUTOINSTALL}")
 
     tools = ["sfdisk", "wipefs", "mkfs.exfat", "blkid", "partprobe"]
     if not c.sel("amberelec") and not c.bootmode.startswith("env-"):
@@ -2585,6 +2689,7 @@ def flash(c: Choices, boot_cfg: str):
         o.prepare(c)
     if c.restore:
         restore(c)
+    install_autoinstall(c)
 
     # 5. shared boot config on p1
     install_boot_config(c, boot_cfg)

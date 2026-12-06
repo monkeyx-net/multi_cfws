@@ -24,7 +24,8 @@ sudo IMGDIR=/path/to/images python3 src/flash-dualboot.py --os darkos,mustardos 
 - `--default`: the OS that boots with no key held. Must be one of `--os`. Default:
   dArkOS if selected, otherwise the first OS listed in `--os`.
 - `--plan`: print the key mapping, partition layout, sfdisk script and generated
-  `boot.ini` / `boot.cmd` files or CubeXX env variables (and `multiboot-next`), then exit without touching anything. The target defaults to `/dev/sdb`.
+  `boot.ini` / `boot.cmd` files or CubeXX env variables (and `multiboot-next`, and the card's
+  [`autoinstall.json`](PortMaster-autoinstall)), then exit without touching anything. The target defaults to `/dev/sdb`.
 - `--pmamber`: install the latest PortMaster for AmberELEC, see
   [PortMaster on AmberELEC](G350#portmaster-on-amberelec---pmamber). Needs `amberelec` in `--os`.
 - `--frontend nextui|spruceos|slot`: install that frontend's latest release for BaseOS, see

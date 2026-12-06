@@ -6,7 +6,8 @@ required and must name them; there is no "all" default:
 the G350 (RK3326; dArkOS, AmberELEC, ArkOS, knulli, MustardOS, ROCKNIX; the default), the
 RGB30 (RK3566; dArkOS, ArkOS, knulli, ROCKNIX) or the RG CubeXX (H700; BaseOS, knulli, MustardOS, ROCKNIX). Everything lives in `src/`: `flash-dualboot.py` (Python 3.8+,
 standard library only), one JSON file per device (`devices/`), the boot command templates
-(`boot/`), its three G350 boot.ini templates and the `multiboot-next` template.
+(`boot/`), its three G350 boot.ini templates, the `multiboot-next` template and the
+`multiboot-autoinstall` script.
 
 `flash-dualboot.py` reads top to bottom in the order things happen: settings, choices,
 layout, per-OS code, boot script, plan, flash. Per-device data (images, U-Boot source
@@ -347,6 +348,26 @@ the GPT layout below then replaced that).
   2026.11.17 `installer.sh`; AmberELEC's `/roms` is `/storage/roms`, `/portmaster` points
   to `/roms/ports/PortMaster`; its `autostart.sh` copies its own ports to `homebrew`).
 - Not tested on a device.
+
+## PortMaster autoinstall (`multiboot-autoinstall`)
+
+- `src/multiboot-autoinstall` is a static POSIX sh script (not a template; runs under bash and
+  busybox sh, `shellcheck -s sh` clean). Every card gets it plus `autoinstall.json`
+  (`autoinstall_json`) beside it on each OS (`AUTOINSTALL_HOME`, `install_autoinstall`, run in
+  `flash` after `--restore`), and `src/autoinstall.json.generated` (gitignored) for PC use.
+  All boot modes and devices.
+- Each OS class's `portmaster` lists `(role, fstype, label, folder)` candidates, tried in
+  order; the first existing folder gets the zip in `autoinstall/` (PortMaster's launcher reads
+  `$controlfolder/autoinstall`). Paths are from PortMaster-GUI's `installer.sh`,
+  `harbourmaster/config.py` and `utils/pm_launch.txt`. ROCKNIX's and BaseOS's are unverified
+  on a card. An empty label is not checked (MustardOS formats ROMS on first boot).
+- The script parses the JSON with `sed`: keep one target per line, the key order and no
+  quotes/commas in values (`autoinstall_json` checks folder names). It finds the card by
+  disk ID (MBR offset 440, GPT 568), checks each partition's blkid TYPE/LABEL, uses an
+  existing mount (the running OS's; remounted rw, then ro again), skips folders reached
+  through a symlink and copies via a `.part` name.
+- Tested in a container on a sparse G350 image (loop devices, exFAT via FUSE, ext4, btrfs)
+  and the flash-side install with `install_autoinstall`. Not tested on a device.
 
 ## BaseOS frontends (`--frontend`)
 

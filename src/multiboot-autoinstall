@@ -1,0 +1,249 @@
+#!/bin/sh
+# multiboot-autoinstall: copy PortMaster ports (zip files) into the autoinstall folder of
+# every OS on a multi-boot card built by multi_cfws; PortMaster installs them when it next starts.
+#   multiboot-autoinstall [-c autoinstall.json] [-d DISK] [-n] FILE.zip [FILE.zip ...]
+#   -c FILE  the card's autoinstall.json (default: the one beside this script)
+#   -d DISK  the card: /dev/sdX on a PC (default: the only disk with this card's disk ID)
+#   -n       only show where the files would go
+# Runs on the device from any of its OSes (bash or sh), or on a Linux PC with the card in
+# a reader. Needs root. An OS without PortMaster is skipped and listed.
+# Exit status: 0 done, 1 error or nothing copied, 2 usage.
+set -u
+
+PROG=multiboot-autoinstall
+HERE=$(cd "$(dirname "$0")" && pwd)
+
+die() { echo "$PROG: $*" >&2; exit 1; }
+warn() { echo "$PROG: $*" >&2; }
+usage() { sed -n '4,7s/^# \{0,1\}//p' "$0" >&2; exit 2; }
+
+cfg=
+disk=
+dry=
+while getopts c:d:nh opt; do
+  case $opt in
+    c) cfg=$OPTARG ;;
+    d) disk=$OPTARG ;;
+    n) dry=1 ;;
+    *) usage ;;
+  esac
+done
+shift $((OPTIND - 1))
+[ $# -ge 1 ] || usage
+
+if [ -z "$cfg" ]; then
+  for f in "$HERE/autoinstall.json" "$HERE/autoinstall.json.generated"; do
+    if [ -f "$f" ]; then cfg=$f; break; fi
+  done
+  [ -n "$cfg" ] || die "no autoinstall.json beside $0: give one with -c"
+fi
+[ -f "$cfg" ] || die "$cfg not found"
+
+# ------------------------------------------------------------------ the zip files
+for z in "$@"; do
+  [ -f "$z" ] || die "$z: not a file"
+  case $z in
+    *.zip|*.ZIP|*.Zip) ;;
+    *) die "$z: not a .zip (PortMaster's autoinstall takes port zips)" ;;
+  esac
+  magic=$(dd if="$z" bs=1 count=2 2>/dev/null)
+  [ "$magic" = PK ] || die "$z: not a zip file"
+done
+
+[ "$(id -u)" = 0 ] || die "run as root (it mounts the card's partitions)"
+
+# ------------------------------------------------------------------ autoinstall.json
+# Written by flash-dualboot.py with one target per line (see autoinstall_json there).
+top() {  # top "key": a top-level string value
+  sed -n "s/^  \"$1\": \"\([^\"]*\)\",\{0,1\}[[:space:]]*\$/\1/p" "$cfg" | head -n 1
+}
+field() {  # field KEY LINE: a value of a target line (string or number)
+  printf '%s\n' "$2" | sed -n "s/.*\"$1\": \"\{0,1\}\([^\",}]*\)\"\{0,1\}[,}].*/\1/p"
+}
+
+grep -q '^  "format": 1,' "$cfg" || die "$cfg: not an autoinstall.json this script knows"
+device=$(top device)
+table=$(top table)
+diskid=$(top disk_id)
+case $table in
+  mbr) id_at=440 ;;          # MBR disk ID
+  gpt) id_at=568 ;;          # GPT header (LBA 1) + 56: disk GUID, first field
+  *) die "$cfg: unknown partition table '$table'" ;;
+esac
+echo "$diskid" | grep -q '^[0-9a-f]\{8\}$' || die "$cfg: bad disk_id '$diskid'"
+id_hex=$(echo "$diskid" | sed 's/\(..\)\(..\)\(..\)\(..\)/\4\3\2\1/')   # as stored (little endian)
+targets=$(grep '^    {"os": ' "$cfg")
+[ -n "$targets" ] || die "$cfg: no targets"
+oses=$(printf '%s\n' "$targets" | sed 's/^    {"os": "\([a-z0-9]*\)".*/\1/' | awk '!seen[$0]++')
+
+# ------------------------------------------------------------------ the card
+disk_id() { dd if="$1" bs=1 skip="$id_at" count=4 2>/dev/null | od -An -tx1 | tr -d ' \n'; }
+
+if [ -n "$disk" ]; then
+  [ -b "$disk" ] || die "$disk: not a block device"
+  [ "$(disk_id "$disk")" = "$id_hex" ] || die "$disk: not a card built by multi_cfws (disk ID $diskid not found)"
+else
+  found=
+  for d in /dev/mmcblk[0-9] /dev/mmcblk[0-9][0-9] /dev/sd[a-z] /dev/nvme[0-9]n[0-9]; do
+    [ -b "$d" ] || continue
+    [ "$(disk_id "$d")" = "$id_hex" ] && found="$found $d"
+  done
+  n=$(echo "$found" | wc -w)
+  [ "$n" -ge 1 ] || die "no card with disk ID $diskid found: give it with -d"
+  [ "$n" -eq 1 ] || die "several cards with disk ID $diskid:$found: choose one with -d"
+  disk=${found# }
+fi
+case $disk in
+  *[0-9]) pfx=${disk}p ;;               # /dev/mmcblk0p3, /dev/nvme0n1p3
+  *) pfx=$disk ;;                       # /dev/sdb3
+esac
+echo "Card: $disk ($device, $(echo "$oses" | wc -w) OSes, $cfg)"
+
+# ------------------------------------------------------------------ helpers
+tag() {  # tag DEV NAME: a blkid value (LABEL, TYPE)
+  { blkid -p "$1" 2>/dev/null || blkid "$1" 2>/dev/null; } |
+    sed -n "s/.*[[:space:]]$2=\"\([^\"]*\)\".*/\1/p" | head -n 1
+}
+
+mount_of() {  # mount_of DEV: "MOUNTPOINT OPTIONS" if DEV is mounted (the running OS's)
+  while read -r src mnt _ opts _; do
+    case $src in /dev/*) ;; *) continue ;; esac
+    if [ "$(readlink -f "$src")" = "$1" ]; then
+      printf '%s %s\n' "$(printf '%s' "$mnt" | sed 's/\\040/ /g')" "$opts"
+      return 0
+    fi
+  done < /proc/mounts
+  return 1
+}
+
+no_links() {  # no_links ROOT DIR: no part of ROOT/DIR is a symlink (they'd point outside)
+  p=$1
+  old_ifs=$IFS; IFS=/
+  set -f
+  for part in $2; do
+    p="$p/$part"
+    if [ -L "$p" ]; then set +f; IFS=$old_ifs; return 1; fi
+  done
+  set +f; IFS=$old_ifs
+  return 0
+}
+
+tmp=
+remount=
+release() {  # unmount / remount read-only what open_part did
+  if [ -n "$remount" ]; then mount -o remount,ro "$remount" 2>/dev/null || true; remount=; fi
+  if [ -n "$tmp" ]; then
+    umount "$tmp" 2>/dev/null || true
+    rmdir "$tmp" 2>/dev/null || true
+    tmp=
+  fi
+}
+trap release EXIT
+trap 'release; exit 1' INT TERM
+
+open_part() {  # open_part DEV FSTYPE: sets root to where DEV is mounted (mounting it if needed)
+  if m=$(mount_of "$1"); then
+    root=${m% *}
+    opts=${m##* }
+    case ",$opts," in
+      *,ro,*)
+        if [ -z "$dry" ]; then
+          mount -o remount,rw "$root" || return 1
+          remount=$root
+        fi ;;
+    esac
+  else
+    tmp=$(mktemp -d "${TMPDIR:-/tmp}/$PROG.XXXXXX") || return 1
+    if [ -n "$dry" ]; then o=ro; else o=rw; fi
+    if ! mount -t "$2" -o "$o" "$1" "$tmp" 2>/dev/null; then
+      rmdir "$tmp"; tmp=
+      return 1
+    fi
+    root=$tmp
+  fi
+  [ "$root" = / ] && root=
+  return 0
+}
+
+# ------------------------------------------------------------------ copy
+copied=0
+failed=0
+report=
+add() { report="$report$1
+"; }
+
+for os in $oses; do
+  name=$os
+  done_os=
+  why=
+  while read -r line <&3; do
+    [ -n "$line" ] || continue
+    name=$(field name "$line")
+    part=$(field part "$line")
+    fstype=$(field fstype "$line")
+    label=$(field label "$line")
+    dir=$(field dir "$line")
+    case $part in ''|*[!0-9]*) die "$cfg: bad part in: $line" ;; esac
+    case $fstype in exfat|vfat|ext4|btrfs) ;; *) die "$cfg: bad fstype in: $line" ;; esac
+    case "/$dir/" in
+      *[!A-Za-z0-9._/-]*|*/../*|*//*|/./*) die "$cfg: bad dir in: $line" ;;
+    esac
+    dev=$pfx$part
+    where="p$part:$dir"
+    if [ ! -b "$dev" ]; then why="$why; $dev missing"; continue; fi
+    t=$(tag "$dev" TYPE)
+    if [ -n "$t" ] && [ "$t" != "$fstype" ]; then
+      why="$why; p$part is $t, not $fstype (is $cfg from this card?)"; continue
+    fi
+    if [ -n "$label" ]; then
+      l=$(tag "$dev" LABEL)
+      if [ -n "$l" ] && [ "$l" != "$label" ]; then
+        why="$why; p$part is labelled $l, not $label (is $cfg from this card?)"; continue
+      fi
+    fi
+    if ! open_part "$dev" "$fstype"; then why="$why; cannot mount p$part ($fstype)"; continue; fi
+    if [ ! -d "$root/$dir" ] || ! no_links "$root" "$dir" || ! no_links "$root" "$dir/autoinstall"; then
+      why="$why; no $where"
+      release
+      continue
+    fi
+    dst="$root/$dir/autoinstall"
+    if [ -n "$dry" ]; then
+      add "$name: would copy to $where/autoinstall"
+      done_os=1
+      release
+      break
+    fi
+    ok=1
+    mkdir -p "$dst" || ok=
+    for z in "$@"; do
+      [ -n "$ok" ] || break
+      b=$(basename "$z")
+      # PortMaster only picks up *.zip: copy under another name first, so a half-copied
+      # file is never installed.
+      if cp "$z" "$dst/.$b.part" && mv -f "$dst/.$b.part" "$dst/$b"; then :; else
+        rm -f "$dst/.$b.part"; ok=
+      fi
+    done
+    sync
+    release
+    if [ -n "$ok" ]; then
+      add "$name: copied to $where/autoinstall"
+      copied=$((copied + 1))
+    else
+      add "$name: FAILED to copy to $where/autoinstall (full, or read-only?)"
+      failed=$((failed + 1))
+    fi
+    done_os=1
+    break
+  done 3<<EOF
+$(printf '%s\n' "$targets" | grep "^    {\"os\": \"$os\",")
+EOF
+  [ -n "$done_os" ] || add "$name: skipped, no PortMaster found (${why#; })"
+done
+
+printf '%s' "$report"
+[ -n "$dry" ] && exit 0
+[ "$failed" -eq 0 ] || exit 1
+[ "$copied" -gt 0 ] || die "nothing copied: no OS on this card has PortMaster yet"
+echo "PortMaster installs them the next time it starts in each OS."

@@ -11,3 +11,4 @@ boot.cmd.generated
 __pycache__/
 boot.env.generated
 /backups/
+autoinstall.json.generated

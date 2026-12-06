@@ -4,6 +4,15 @@ Newest first. Not every version has a git tag; those before V0.6.1 were numbered
 afterwards. Trivial commits (link fixes, formatting, notes only) are left out. Test
 results are as of each commit.
 
+## V0.6.5 (2026-12-06)
+
+- **PortMaster autoinstall on every OS** (`multiboot-autoinstall`): every card now has
+  this script and the card's `autoinstall.json` on each OS. `multiboot-autoinstall FILE.zip`
+  copies port zips into the PortMaster `autoinstall` folder of each OS that has PortMaster
+  (the others are skipped and listed). It runs from any OS on the card or from a PC
+  (`src/autoinstall.json.generated`, `-d /dev/sdX`). `--plan` shows where it goes. All
+  devices. Tested on a card image in a Linux container, not on a device.
+
 ## V0.6.4 (2026-12-01)
 
 - **BaseOS on the RG CubeXX** (`baseos`, 1.5.4): a minimal OS that starts a frontend

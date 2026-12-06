@@ -4,6 +4,7 @@
 - [Installing the tools](Installing-the-tools)
 - [Settings backup](Settings-backup)
 - [Booting another OS once](Booting-another-OS-once)
+- [PortMaster autoinstall](PortMaster-autoinstall)
 - [G350](G350)
 - [ArkOS](ArkOS) (G350 and RGB30)
 - [RGB30](RGB30)
