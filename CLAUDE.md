@@ -1,10 +1,11 @@
 # CLAUDE.md
 
 Builds a multi-boot SD card with 2 to 6 OSes for one device (`--device`; up to one more
-than the device's keys: G350 6, RGB30 4, CubeXX 3). `--os` is
+than the device's keys: G350 6, RGB30 4, CubeXX 3, R36S 3). `--os` is
 required and must name them; there is no "all" default:
 the G350 (RK3326; dArkOS, AmberELEC, ArkOS, knulli, MustardOS, ROCKNIX; the default), the
-RGB30 (RK3566; dArkOS, ArkOS, knulli, ROCKNIX) or the RG CubeXX (H700; BaseOS, knulli, MustardOS, ROCKNIX). Everything lives in `src/`: `flash-dualboot.py` (Python 3.8+,
+RGB30 (RK3566; dArkOS, ArkOS, knulli, ROCKNIX), the RG CubeXX (H700; BaseOS, knulli, MustardOS, ROCKNIX) or the
+R36S (RK3326, original boards; AmberELEC, dArkOS, ROCKNIX; `--panel` required). Everything lives in `src/`: `flash-dualboot.py` (Python 3.8+,
 standard library only), one JSON file per device (`devices/`), the boot command templates
 (`boot/`), its three G350 boot.ini templates, the `multiboot-next` template and the
 `multiboot-autoinstall` script.
@@ -76,6 +77,9 @@ built env (config line `<file> 0x0 0x20000`).
 
 For the RGB30, do the same with `--device rgb30` for `darkos,knulli,rocknix`,
 `darkos,knulli`, `darkos,rocknix` and `knulli,rocknix` with each default.
+
+For the R36S, `--device r36s --panel "R36S-V21 2024-12-18 2550"` for every 2-3 of
+`amberelec darkos rocknix` with each default (9 plans; the same sfdisk check).
 
 ArkOS (both devices) and knulli on the G350 add many more combinations (G350: every 2–6 of
 6 OSes, 223 plans over all three devices with each default; RGB30: every 2–4 of 4). Script it: run `--plan` for each combination and default,
@@ -159,6 +163,59 @@ Vol- AmberELEC, Vol+ MustardOS.
   0x00300010`, GPIO3_B2 only) and their reading is
   `src/boot/keys.<bootmode>.extra.cmd`, added only on cards with more than 3 OSes
   (`extra_keys_block`), so 2–3 OS output is unchanged. Extra keys untested on a device.
+
+## Constraints that are easy to break (R36S)
+
+Tested on an R36S (board R36S-V21 2024-12-18 2537, `--panel` 2550): AmberELEC + dArkOS boot
+(V0.6.7). ROCKNIX fails from dArkOS's U-Boot as is (then dArkOS boots).
+
+- **Original R36S boards only** (dArkOS `dtb/r36s/`): Vol- GPIO2_A1 (65), Vol+ GPIO2_A0 (64),
+  as on the G350, so `layout_g350` (`"layout": "g350"`) and `boot_ini_g350` are reused.
+  Clones (`dtb/clone/`) read the volume keys through SARADC channel 2 (`rockchip,key`,
+  no `gpio input`); soysauce (`dtb/soysauce/`) has them on other pins. Both need their own
+  key reading (and a device or `--panel` group of their own) before they can be added.
+- **`--panel` (`Device.panels`)**: a folder of `panels.dir` in the dArkOS image's BOOT,
+  listed and read without root by `fat_listdir` (FAT32 only). dArkOS gets what its
+  `select_device.ps1` does (root `*.dtb` removed, folder files copied; `install_panel`);
+  the other OSes in `panels.for` get only their `dtb`; p1 gets the folder's
+  `*-uboot.dtb` (other `*-uboot.dtb` removed). The image's root dtb is a clone's
+  (G80CA-MB V1.2 Panel 8): never fall back to it. dArkOS's `r36_config.sh` reads
+  `/boot/dtb/r36_devices.ini` at boot (LED, gamma, audio): keep `dtb/` on its BOOT.
+  The dArkOSRE V21 2550 and 2552 dtbs are identical and work on a V21 2537 board (tested).
+- **A board folder's own `boot.ini`** (dArkOSen has one per board; dArkOSRE's `dtb/r36s/`
+  have none): read with `fat_read` (`c.panel_ini`). It gives the dtb name (`c.dtb(os)`,
+  e.g. `rk3326-r36h-linux.dtb`) and dArkOS's branch and own boot.ini (`panel_boot_ini`:
+  `root=` -> PARTUUID, `mmc 1:1` -> its BOOT; only the simple form is accepted). Its
+  `logo.bmp`, if any, goes on p1. Not used yet: the JSON still names dArkOSRE.
+- **AmberELEC (RG351MP build) has no R36S dtb**: it gets dArkOS's board dtb and
+  `extlinux/<dtb>.conf`, a copy of `os_opts.amberelec.extlinux_base` with the FDT line
+  changed; `amberelec.ini.cmd` runs `/extlinux/@DTB@.conf` (G350: `dtb.amberelec` =
+  `rk3326-rg351mp-linux.dtb`, so its output is unchanged).
+- **U-Boot: always dArkOS's** (RG351 Hardkernel 2017.09, `ini`, tested). Never ROCKNIX's
+  own (from its `a` image, same `odroidgoa` family, with overlay support): with it on an
+  amberelec,darkos,rocknix card all three OSes stayed black, with no logo (tested). Both
+  carry vendor trust (BL3X at sector 24576), so that is not the difference; cause unknown.
+- **Trust from ROCKNIX (`trust` in a boot rule, `c.trust`)**: ROCKNIX's mainline kernel fails
+  from dArkOS's U-Boot (tested, R36S; the G350 too). dArkOS's BL31 is from 2018 (with
+  OP-TEE), ROCKNIX's is rkbin v1.37 (2026). With ROCKNIX, `flash` writes sectors 24576-32767
+  from the ROCKNIX image after the U-Boot area (checked for `BL3X`), keeping dArkOS's
+  loader and U-Boot. Tested: dArkOS and AmberELEC boot on it, ROCKNIX's kernel starts.
+- **ROCKNIX panel (`os_opts.rocknix.panel_dtb`)**: its R36S dtb drives an ST7703; on the
+  V21 board that gave grey corrupted squares, then blank (tested). `panel_description`
+  ports ROCKNIX's `importpanel.py` (stdlib, `fdt_parse`; same 167 lines as the original for
+  the V21 dtb) from the `--panel` stock dtb; `rocknix_panel_dtb` writes `compatible =
+  "rocknix,generic-dsi"` + `panel_description` into a copy (`fdtput`; same tree as
+  `fdtoverlay` with its dtbo), which extlinux.conf.dualboot loads. Untested on the device.
+- **ROCKNIX (`a` build)** boots with `rocknix.ini.cmd` (sysboot, as its boot.scr,
+  plus `fdt_addr_r`) and `extlinux.conf.dualboot` (`Rocknix.uses_extlinux`), by filesystem
+  UUID (`uuids`). No `FDTOVERLAYS`: dArkOS's U-Boot lacks `CONFIG_OF_LIBFDT_OVERLAY`
+  (`os_opts.rocknix.overlay` adds the line if a U-Boot ever can). ROCKNIX can build a
+  `mipi-panel.dtbo` from a stock dtb (`/usr/libexec/generic-dsi/rocknix_dtbo.py`, needs
+  the `fdt` package; only run by its "Generic EE clone" quirk). Its quirks key on the dtb
+  model (`Game Console R36S`); `uboot.hwid_adc` is not passed (unused in its userspace).
+  On the G350 the `b` build's kernel did not start from dArkOS's U-Boot.
+- dArkOS R36's initramfs honours `root=` (`scripts/local` `dev_id="$1"`), so
+  `root=PARTUUID` as on the G350.
 
 ## Constraints that are easy to break (RGB30)
 

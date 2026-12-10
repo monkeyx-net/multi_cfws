@@ -5,5 +5,5 @@
   setenv dtb_loadaddr "0x01f00000"
   load mmc 1:@BOOTX@ ${loadaddr} Image
   load mmc 1:@BOOTX@ ${initrd_loadaddr} uInitrd
-  load mmc 1:@BOOTX@ ${dtb_loadaddr} rk3326-g350-linux.dtb
+  load mmc 1:@BOOTX@ ${dtb_loadaddr} @DTB@
   booti ${loadaddr} ${initrd_loadaddr} ${dtb_loadaddr}

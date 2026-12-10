@@ -23,6 +23,7 @@ import hashlib
 import http.client
 import io
 import json
+import math
 import os
 import re
 import shutil
@@ -143,7 +144,7 @@ class Device:
     table: str                   # mbr / gpt
     layout: str                  # LAYOUTS key: which layout function builds the card
     uboot_sectors: tuple         # raw U-Boot area copied from the U-Boot image: [first, end)
-    boot: tuple                  # rules {"if": os, "bootmode", "uboot_os"}: first match wins
+    boot: tuple                  # rules {"if": os, "bootmode", "uboot_os", "trust"}: first match wins
     images: dict                 # os -> image file (full path)
     src: dict                    # os -> partitions copied from its image, in order (Src)
     dtb: dict                    # os -> dtb path on its boot partition
@@ -158,6 +159,8 @@ class Device:
     gpt_entries: int = 0         # GPT entry array length (0: sfdisk's 128, sectors 2-33)
     extra_keys: tuple = ()       # keys after Vol-/Vol+ for more OSes: {name, var, pins}
     copies: dict = field(default_factory=dict)   # os -> os it is a second copy of ("knulli2": "knulli")
+    panels: dict = field(default_factory=dict)   # --panel: board dtb folders in an OS's image (R36S)
+    key_source: str = "the gpio-keys node in rk3326-g350-linux.dtb"   # boot.ini comment
     image_notes: tuple = ()      # (os, text): where an image's partitions differ from the JSON
 
     @property
@@ -244,6 +247,201 @@ def load_src(o: str, image: str, entries: list, notes: list, copy: bool = False)
                          f"(the JSON says {s.start}, {s.size}; using the image's)"))
             s.start, s.size = start, size
     return tuple(srcs)
+
+
+def fat_listdir(image: str, start: int, path: str) -> dict:
+    """Entries of a directory on a FAT32 file system inside an image, without mounting it
+    (--plan runs without root): name -> True for a directory. start: partition start in
+    sectors; path: "dir/sub" (case-insensitive, as FAT). Long names are read; {} if the
+    path or the file system is not there."""
+    return {k: v[0] for k, v in _fat(image, start, path).items()}
+
+
+def fat_read(image: str, start: int, path: str):
+    """A file's contents from a FAT32 file system inside an image (see fat_listdir);
+    None if it is not there."""
+    folder, _, name = path.rpartition("/")
+    hit = [v for k, v in _fat(image, start, folder).items() if k.lower() == name.lower() and not v[0]]
+    return _fat(image, start, folder, read=hit[0]) if hit else None
+
+
+def _fat(image: str, start: int, path: str, read=None):
+    """fat_listdir / fat_read: name -> (is_dir, first cluster, size), or with read=(is_dir,
+    cluster, size) that file's bytes."""
+    with open(image, "rb") as f:
+        def at(sector, count=1):
+            f.seek((start + sector) * S)
+            return f.read(count * S)
+        bpb = at(0)
+        if len(bpb) < S or bpb[82:87] != b"FAT32":
+            return {}
+        bps, spc, reserved, nfats = struct.unpack_from("<HBHB", bpb, 11)
+        fatsz, root = struct.unpack_from("<I4xI", bpb, 36)
+        if bps != S or not spc:
+            return {}
+        data = data_start = reserved + nfats * fatsz
+
+        def chain(cl):
+            seen = set()
+            while 2 <= cl < 0x0FFFFFF8 and cl not in seen:
+                seen.add(cl)
+                yield cl
+                f.seek((start + reserved) * S + cl * 4)
+                cl = struct.unpack("<I", f.read(4))[0] & 0x0FFFFFFF
+
+        def entries(cl):
+            out, lfn = {}, {}
+            for c in chain(cl):
+                raw = at(data + (c - 2) * spc, spc)
+                for i in range(0, len(raw), 32):
+                    e = raw[i:i + 32]
+                    if e[0] == 0:
+                        return out
+                    if e[0] == 0xE5:
+                        lfn = {}
+                        continue
+                    if e[11] == 0x0F:                              # long name piece
+                        part = e[1:11] + e[14:26] + e[28:32]
+                        lfn[e[0] & 0x1F] = part.decode("utf-16-le", "replace").split("\0")[0]
+                        continue
+                    if e[11] & 0x08:                               # volume label
+                        lfn = {}
+                        continue
+                    short = e[:8].decode("latin-1").rstrip()
+                    ext = e[8:11].decode("latin-1").rstrip()
+                    name = "".join(lfn[k] for k in sorted(lfn)) or (short + ("." + ext if ext else ""))
+                    lfn = {}
+                    if name in (".", ".."):
+                        continue
+                    hi, lo = struct.unpack_from("<H", e, 20)[0], struct.unpack_from("<H", e, 26)[0]
+                    out[name] = (bool(e[11] & 0x10), hi << 16 | lo, struct.unpack_from("<I", e, 28)[0])
+            return out
+
+        if read:
+            data = b"".join(at(data_start + (c - 2) * spc, spc) for c in chain(read[1]))
+            return data[:read[2]]
+        cur = entries(root)
+        for part in [p for p in path.split("/") if p]:
+            match = [v for k, v in cur.items() if k.lower() == part.lower() and v[0]]
+            if not match:
+                return {}
+            cur = entries(match[0][1])
+        return cur
+
+
+def fdt_parse(blob: bytes) -> dict:
+    """A flattened device tree -> {"/path": {prop: bytes}} (no root needed)."""
+    magic, _, off_struct, off_strings = struct.unpack_from(">IIII", blob, 0)
+    if magic != 0xD00DFEED:
+        die("not a device tree blob")
+    nodes, path, pos = {}, [], off_struct
+    while True:
+        tok = struct.unpack_from(">I", blob, pos)[0]
+        pos += 4
+        if tok == 1:                                    # FDT_BEGIN_NODE
+            end = blob.index(b"\0", pos)
+            path.append(blob[pos:end].decode())
+            pos = (end + 4) & ~3
+            nodes["/" + "/".join(path[1:])] = {}
+        elif tok == 2:                                  # FDT_END_NODE
+            path.pop()
+        elif tok == 3:                                  # FDT_PROP
+            size, nameoff = struct.unpack_from(">II", blob, pos)
+            name = blob[off_strings + nameoff:blob.index(b"\0", off_strings + nameoff)].decode()
+            nodes["/" + "/".join(path[1:])][name] = blob[pos + 8:pos + 8 + size]
+            pos = (pos + 8 + size + 3) & ~3
+        elif tok == 9:                                  # FDT_END
+            return nodes
+        elif tok != 4:                                  # FDT_NOP
+            die(f"bad device tree token {tok}")
+
+
+# A stock (vendor 4.4) dtb's DSI panel -> ROCKNIX's "rocknix,generic-dsi" panel_description,
+# as ROCKNIX's /usr/libexec/generic-dsi/importpanel.py does (GPL-2.0-or-later, ROCKNIX;
+# ported to the standard library; its dtbo output, without comments). ROCKNIX applies it
+# as overlays/mipi-panel.dtbo; dArkOS's U-Boot cannot apply overlays, so the script writes
+# the two properties into a copy of ROCKNIX's dtb instead (rocknix_panel_dtb).
+PANEL_TARGETS = ("/dsi@ff450000/panel@0", "/dsi@fe060000/panel@0")
+
+
+def panel_description(stock: bytes) -> tuple:
+    """(target node path, panel_description lines)."""
+    dt = fdt_parse(stock)
+    target = next((t for t in PANEL_TARGETS if t in dt), None)
+    if not target:
+        die("no DSI panel node in the stock dtb")
+    panel = dt[target]
+
+    def u32(props, name, default=None):
+        if name not in props:
+            if default is None:
+                die(f"stock dtb panel: no {name}")
+            return default
+        return struct.unpack(">I", props[name][:4])[0]
+
+    delays = ",".join(str(u32(panel, n, 50)) for n in
+                      ("prepare-delay-ms", "reset-delay-ms", "init-delay-ms", "enable-delay-ms")) + ",20"
+    fmt = ["rgb888", "rgb666", "rgb666_packed", "rgb565"][u32(panel, "dsi,format", 0)]
+    lanes, flags = u32(panel, "dsi,lanes"), u32(panel, "dsi,flags") | 0x0400
+    tpath = f"{target}/display-timings"
+    if tpath not in dt:
+        die("stock dtb panel: no display-timings")
+    native = u32(dt[tpath], "native-mode", 0)
+    modes, orig_def_fps = {}, None
+    for path in [k for k in dt if k.startswith(tpath + "/") and k.count("/") == tpath.count("/") + 1]:
+        m = dt[path]
+        clock = round(u32(m, "clock-frequency") / 1000)
+        hor = [u32(m, n) for n in ("hactive", "hfront-porch", "hsync-len", "hback-porch")]
+        ver = [u32(m, n) for n in ("vactive", "vfront-porch", "vsync-len", "vback-porch")]
+        fps = clock * 1000 / (sum(hor) * sum(ver))
+        if fps not in modes:
+            modes[fps] = {"clock": clock, "hor": hor, "ver": ver}
+        if u32(m, "phandle", 0) == native:
+            orig_def_fps = fps
+    if "width-mm" not in panel or "height-mm" not in panel:
+        die("stock dtb panel: no width-mm/height-mm")
+    acc = [f"G size={u32(panel, 'width-mm')},{u32(panel, 'height-mm')} delays={delays} "
+           f"format={fmt} lanes={lanes} flags=0x{flags:x}"]
+
+    def absfrac(x):
+        return abs(x - round(x))
+
+    def_fps = orig_def_fps or 60
+    common = [50 / 1.001, 50, 50.0070, 54.8766, 57.5, 59.7275, 60 / 1.001, 60, 60.0988, 75.47, 90, 120]
+    for targetfps in [orig_def_fps] + [f for f in common if f != orig_def_fps]:
+        if not targetfps:
+            continue
+        greater = [f for f in modes if f >= targetfps]
+        if not greater:
+            base, clock = modes[max(modes)], None
+        else:
+            base = modes[min(greater)]
+            clock = base["clock"]
+        hor, ver = base["hor"].copy(), base["ver"].copy()
+        htotal, vtotal = sum(hor), sum(ver)
+        perfect = targetfps * htotal * vtotal / 1000
+        if not clock or clock > 1.25 * perfect:
+            clock = math.ceil(perfect / 10) * 10
+        options = [(absfrac(cl * 1000 / targetfps / vt), cl, vt)
+                   for vt in range(vtotal, round(vtotal * 1.25) + 1)
+                   for cl in range(clock, round(1.25 * perfect), 10)
+                   if htotal <= cl * 1000 / targetfps / vt < htotal * 1.05]
+        if not options:
+            acc.append(f"# failed to find mode for fps={targetfps:.6f} c={clock} h={htotal} v={vtotal}")
+            continue
+        _, newclock, newvtotal = min(options)
+        newhtotal = round(newclock * 1000 / targetfps / newvtotal)
+        hor[2] += newhtotal - htotal
+        ver[2] += newvtotal - vtotal
+        default = " default=1" if targetfps == def_fps else ""
+        acc.append(f"M clock={newclock} horizontal={','.join(map(str, hor))} "
+                   f"vertical={','.join(map(str, ver))}{default}")
+    seq = panel.get("panel-init-sequence", b"")
+    while seq:
+        wait, size = seq[1], seq[2]
+        data, seq = seq[3:3 + size], seq[3 + size:]
+        acc.append(f"I seq={data.hex()}" + (f" wait={wait}" if wait else ""))
+    return target, acc
 
 
 def load_device(key: str, imgdir: str) -> Device:
@@ -369,7 +567,7 @@ def usage() -> str:
     lines = [
         "Build a multi-boot SD card for the " + " or the ".join(f"{d.name} ({d.soc})" for d in devs) + ".",
         f"Usage: sudo python3 src/flash-dualboot.py [--device {'|'.join(d.key for d in devs)}] "
-        "--os LIST [--default OS] [--restore DIR] [--pmamber] [--frontend NAME] [--plan] [/dev/sdX]",
+        "--os LIST [--default OS] [--panel NAME] [--restore DIR] [--pmamber] [--frontend NAME] [--plan] [/dev/sdX]",
         "       sudo python3 src/flash-dualboot.py --backup DIR [/dev/sdX]",
     ]
     for i, d in enumerate(devs):
@@ -393,6 +591,9 @@ def usage() -> str:
         f"  --frontend {'|'.join(FRONTENDS)}",
         "             download that frontend's latest release and install it on BaseOS's partition",
         "             (only with baseos in --os; kept in img/ for the next build)",
+        "  --panel NAME  board/panel dtb (needed by devices with several boards; --plan lists them):",
+        *(f"             {d.key}: a folder of {d.panels['dir']}/ on the {d.panels['os']} image's BOOT"
+          for d in devs if d.panels),
         "The target defaults to /dev/sdb. ERASES THE WHOLE TARGET DEVICE.",
     ]
     return "\n".join(lines) + "\n"
@@ -400,8 +601,8 @@ def usage() -> str:
 
 def parse_args(argv: list) -> dict:
     opts = {"device": DEFAULT_DEVICE, "os": "", "default": "", "plan": False, "dev": "/dev/sdb",
-            "backup": "", "restore": "", "pmamber": False, "frontend": ""}
-    valued = ("--device", "--os", "--default", "--backup", "--restore", "--frontend")
+            "backup": "", "restore": "", "pmamber": False, "frontend": "", "panel": ""}
+    valued = ("--device", "--os", "--default", "--backup", "--restore", "--frontend", "--panel")
     args = list(argv)
     while args:
         a = args.pop(0)
@@ -466,6 +667,11 @@ class Choices:
             if not self.sel("baseos"):
                 die("--frontend installs a frontend for BaseOS: add baseos to --os (--device cubexx)")
             self.frontend = FRONTENDS[name]
+        self.panel = self.check_panel(opts["panel"])   # --panel: board dtb folder (R36S)
+        # The board folder's own boot.ini (dArkOSen has one per board: its dtb name and
+        # kernel arguments differ); "" if the folder has none or the image is missing.
+        ini = self.panel_file("boot.ini") if self.panel else None
+        self.panel_ini = ini.decode("utf-8", "replace").replace("\r", "") if ini else ""
         max_os = len(d.keys) + 1
         if len(self.user_os) < 2:
             die(f"--os needs at least 2 of: {all_os}")
@@ -490,6 +696,9 @@ class Choices:
         rule = next(r for r in d.boot if "if" not in r or self.sel(r["if"]))
         self.bootmode, self.uboot_os = rule["bootmode"], rule["uboot_os"]
         self.uboot_img = d.images[self.uboot_os]
+        # "trust": {"os", "sectors": [first, end)}: that part of the U-Boot area (the ARM
+        # trusted firmware, BL31) from another image, written over the uboot_os one's (R36S).
+        self.trust = rule.get("trust")
 
         self.total = 0          # card size in sectors (set by check_plan / preflight)
         self.lay: Layout        # set by make_layout
@@ -497,6 +706,53 @@ class Choices:
 
     def sel(self, os_key: str) -> bool:
         return os_key in self.user_os
+
+    def panels(self) -> list:
+        """Board folders (--panel) in the panels image's BOOT partition (read without
+        mounting); [] if the image is not there."""
+        p = self.device.panels
+        img, src = self.device.images[p["os"]], self.device.src[p["os"]][0]
+        if not os.path.isfile(img):
+            return []
+        return sorted(k for k, is_dir in fat_listdir(img, src.start, p["dir"]).items() if is_dir)
+
+    def check_panel(self, name: str) -> str:
+        d = self.device
+        if not d.panels:
+            if name:
+                die(f"--panel is only for devices with several boards ({d.name} has one dtb)")
+            return ""
+        found = self.panels()
+        listing = "\n  ".join(found) or f"(none: {d.images[d.panels['os']]} not found or no {d.panels['dir']}/)"
+        if not name:
+            die(f"--panel is required on the {d.name}: one of\n  {listing}")
+        if found and name not in found:
+            die(f"unknown --panel '{name}' for the {d.name}: one of\n  {listing}")
+        return name
+
+    @property
+    def panel_dir(self) -> str:
+        """The chosen board's folder on the panels image's BOOT partition."""
+        return f"{self.device.panels['dir']}/{self.panel}"
+
+    def panel_file(self, name: str):
+        """A file of the chosen board's folder (bytes), or None."""
+        p = self.device.panels
+        img, src = self.device.images[p["os"]], self.device.src[p["os"]][0]
+        if not os.path.isfile(img):
+            return None
+        return fat_read(img, src.start, f"{self.panel_dir}/{name}")
+
+    def dtb(self, os_key: str) -> str:
+        """The dtb an OS boots with: Device.dtb, or for the --panel OSes the one the
+        board folder's boot.ini loads."""
+        if self.panel and os_key in self.device.panels["for"]:
+            m = re.search(r"\$\{dtb_loadaddr\}\s+(\S+)", self.panel_ini)
+            if m:
+                return m[1]
+        if self.panel and self.device.opt(os_key, "panel_dtb"):
+            return self.device.opt(os_key, "panel_dtb")      # rocknix_panel_dtb writes it
+        return self.device.dtb.get(os_key, "")
 
     @property
     def scr(self) -> bool:
@@ -514,8 +770,9 @@ class Choices:
         order = ("darkos", "amberelec", "arkos", "mustardos", "rocknix", "knulli", "knulli2", "baseos")
         imgs += [self.device.images[o] for o in order
                  if self.sel(o) and self.device.images[o] not in imgs]
-        # G350 ArkOS boots with dArkOS's G350 dtb, copied from the dArkOS image.
-        if (self.sel("arkos") and self.device.opt("arkos", "dtb_from_darkos")
+        # G350 ArkOS boots with dArkOS's G350 dtb, copied from the dArkOS image; --panel
+        # files (and AmberELEC's dtb on the R36S) come from it too.
+        if (((self.sel("arkos") and self.device.opt("arkos", "dtb_from_darkos")) or self.device.panels)
                 and self.device.images["darkos"] not in imgs):
             imgs.append(self.device.images["darkos"])
         return imgs
@@ -927,7 +1184,7 @@ class OS:
         return self.tools
 
     def boot_values(self, c: Choices) -> dict:
-        v = {"DTB": c.device.dtb.get(self.key, "")}
+        v = {"DTB": c.dtb(self.key)}
         if f"{self.prefix}_BOOT" in c.lay.n:
             v.update(BOOTX=hx(c.n(f"{self.prefix}_BOOT")))
         root = c.lay.n.get(f"{self.prefix}_ROOT")
@@ -997,6 +1254,18 @@ class AmberELEC(OS):
                 install_next(c, "amberelec", stor)
 
     def prepare(self, c):
+        if c.panel and self.key in c.device.panels["for"]:
+            # No dtb for this board in AmberELEC: dArkOS's (same 4.4 vendor kernel tree), and
+            # a copy of its extlinux conf naming it (the boot.ini branch runs extlinux/<dtb>.conf).
+            dtb = c.dtb(self.key)
+            base = c.device.opt(self.key, "extlinux_base")
+            with mounted(c, c.part("AMB_BOOT"), "vfat", "ambboot") as boot:
+                install_panel(c, self.key, boot)
+                need_file(f"{boot}/extlinux/{base}")
+                conf = re.sub(r"(?m)^(\s*FDT\s+).*$", lambda m: f"{m[1]}/{dtb}", read(f"{boot}/extlinux/{base}"), count=1)
+                write(f"{boot}/extlinux/{dtb}.conf", conf)
+                print(f"--- AmberELEC extlinux/{dtb}.conf:")
+                print(conf, end="")
         if c.pmamber:
             tag, data = c.portmaster
             log(f"AmberELEC: PortMaster {tag} -> roms/ports (p{c.n('AMB_ROMS')})")
@@ -1051,6 +1320,15 @@ class DarkOS(OS):
         "home/ark/.config/filebrowser.db",
     )),)
 
+    def branch(self, c):
+        """With a --panel folder boot.ini (dArkOSen): its commands, as on a one-OS card."""
+        if not (c.panel_ini and self.key == c.device.panels["os"] and c.bootmode == "ini"):
+            return super().branch(c)
+        body = panel_boot_ini(c, c.n("DRK_BOOT"), c.n("DRK_ROOT"))
+        lines = [ln.strip() for ln in body.splitlines()]
+        lines = [ln for ln in lines if ln and not ln.startswith("#") and ln != "odroidgoa-uboot-config"]
+        return f"  # dArkOS (from {c.panel_dir}/boot.ini)\n" + "".join(f"  {ln}\n" for ln in lines)
+
     def prepare(self, c):
         """Do what dArkOS's first boot would do (it would repartition the card)."""
         with mounted(c, c.part("DRK_ROOT"), "btrfs", "root", "compress=zlib:1") as root, \
@@ -1066,8 +1344,10 @@ class DarkOS(OS):
             # On the RGB30 dArkOS is on p3/p4/p5 as in its image, so its fstab.exfat
             # (/dev/mmcblk1p3/p4/p5) is used as is, like on the G350.
             shutil.copyfile(f"{boot}/fstab.exfat", f"{root}/etc/fstab")
-            if "darkos" in c.device.dtb:               # loaded by the boot script itself
-                for f in ("Image", "uInitrd", c.device.dtb["darkos"]):
+            if c.panel:
+                install_panel(c, "darkos", boot)
+            if c.dtb("darkos"):                         # loaded by the boot script itself
+                for f in ("Image", "uInitrd", c.dtb("darkos")):
                     need_file(f"{boot}/{f}")
             rm_f(f"{root}/etc/systemd/system/multi-user.target.wants/firstboot.service",
                  f"{boot}/firstboot.sh", f"{boot}/expandtoexfat.sh", f"{boot}/fstab.exfat",
@@ -1435,12 +1715,32 @@ class Rocknix(OS):
         return {**super().boot_values(c), "RNX_BOOT_UUID": u.get("RNX_BOOT", ""),
                 "RNX_STOR_UUID": u.get("RNX_STOR", "")}
 
+    @staticmethod
+    def uses_extlinux(c) -> bool:
+        """G350 (scr-g350) and R36S (ini): /extlinux/extlinux.conf.dualboot on ROCKNIX's FAT."""
+        return c.sel("rocknix") and c.bootmode in ("scr-g350", "ini")
+
     def extlinux(self, c) -> str:
-        """G350: /extlinux/extlinux.conf.dualboot on ROCKNIX's FAT partition."""
-        return fill(read(f"{BOOT_DIR}/rocknix.extlinux.conf"), **self.boot_values(c))
+        """/extlinux/extlinux.conf.dualboot on ROCKNIX's FAT partition; with the device's
+        os_opts overlay (R36S panel), an FDTOVERLAYS line as in ROCKNIX's own one."""
+        text = fill(read(f"{BOOT_DIR}/rocknix.extlinux.conf"), **self.boot_values(c))
+        overlay = c.device.opt(self.key, "overlay")
+        if overlay:
+            text = re.sub(r"(?m)^(\s*)(FDT .*\n)", lambda m: f"{m[1]}{m[2]}{m[1]}FDTOVERLAYS {overlay}\n", text, count=1)
+        return text
 
     def tools_for(self, c) -> tuple:
-        return self.tools + (("fdtput", "fdtget") if c.device.opt(self.key, "aboot") else ())
+        fdt = c.device.opt(self.key, "aboot") or (c.panel and c.device.opt(self.key, "panel_dtb"))
+        return self.tools + (("fdtput", "fdtget") if fdt else ())
+
+    @staticmethod
+    def panel(c) -> tuple:
+        """--panel cards with os_opts panel_dtb: (target, panel_description lines) from the
+        board's stock dtb (the one dArkOS boots with), or None."""
+        if not (c.panel and c.device.opt("rocknix", "panel_dtb")):
+            return None
+        stock = c.panel_file(c.dtb(c.device.panels["os"]))
+        return panel_description(stock) if stock else None
 
     def fix_fs(self, c):
         log("ROCKNIX STORAGE: fsck + grow to 8G + remove .please_resize_me")
@@ -1457,6 +1757,8 @@ class Rocknix(OS):
              mounted(c, c.part("RNX_STOR"), "ext4", "rnstor") as stor:
             for f in ("KERNEL", "SYSTEM", c.device.dtb["rocknix"]):
                 need_file(f"{boot}/{f}")
+            if c.panel and c.device.opt(self.key, "panel_dtb"):
+                rocknix_panel_dtb(c, boot)
             rnsys = f"{c.mnt}/rnsys"
             run(["unsquashfs", "-q", "-f", "-d", rnsys, f"{boot}/SYSTEM", "usr/config"],
                 stdout=subprocess.DEVNULL)
@@ -1469,7 +1771,7 @@ class Rocknix(OS):
             need_file(f"{stor}/.config/retroarch/retroarch.cfg")
             self.fix_system_cfg(c, stor)
 
-            if c.bootmode == "scr-g350":
+            if self.uses_extlinux(c):
                 conf = f"{boot}/extlinux/extlinux.conf.dualboot"
                 write(conf, self.extlinux(c))
                 print("--- ROCKNIX extlinux.conf.dualboot:")
@@ -1705,10 +2007,25 @@ def render(c: Choices, os_key: str) -> str:
     """Fill src/boot.ini.<os> (the copy on the OS's own BOOT partition; U-Boot never reads it)."""
     o = OS_BY_KEY[os_key]
     boot, root = c.n(f"{o.prefix}_BOOT"), c.n(f"{o.prefix}_ROOT")
+    if c.panel_ini and os_key == c.device.panels["os"]:
+        return panel_boot_ini(c, boot, root)
     path = f"{HERE}/boot.ini.{os_key}"
     if not os.path.isfile(path):
         die(f"missing {path}")
-    return fill(read(path), BOOT=boot, BOOTX=hx(boot), ROOT=root, ROOT2=f"{root:02x}")
+    return fill(read(path), BOOT=boot, BOOTX=hx(boot), ROOT=root, ROOT2=f"{root:02x}",
+                DTB=c.dtb(os_key))
+
+
+def panel_boot_ini(c: Choices, boot: int, root: int) -> str:
+    """The --panel folder's boot.ini (dArkOSen) for this card: root= by PARTUUID and its
+    partition for mmc 1:1. Checked to be the simple form (bootargs, loads, booti)."""
+    text = c.panel_ini
+    if (len(re.findall(r"(?m)^setenv bootargs .*\broot=\S+", text)) != 1
+            or not re.search(r"(?m)^booti ", text) or "mmc 1:1 " not in text
+            or re.search(r"(?m)^\s*(if|run|sysboot|source)\b", text)):
+        die(f"{c.panel_dir}/boot.ini is not the expected simple boot.ini (image changed?)")
+    text = re.sub(r"\broot=[^\s\"]+", f"root=PARTUUID={c.partuuid(root)}", text)
+    return text.replace("mmc 1:1 ", f"mmc 1:{hx(boot)} ")
 
 
 # One-shot "boot OS next" (boot.scr modes only; boot.ini mode would need fatwrite):
@@ -1888,18 +2205,24 @@ def layout_comment(c: Choices) -> list:
 
 # G350, Hardkernel U-Boot: "gpio input" works, so the keys are tested in the branches.
 def boot_ini_g350(c: Choices) -> str:
+    """G350 and R36S (same SoC, same key pins)."""
+    d = c.device
+    args = (f" --device {d.key}" if d.key != DEFAULT_DEVICE else "") + f" --os {','.join(c.user_os)}"
+    args += f" --default {c.default}" + (f' --panel "{c.panel}"' if c.panel else "")
     lines = [
         "odroidgoa-uboot-config",
         "",
-        f"# ---- G350 multi-boot: {boot_title(c)} ----",
-        f"# Generated by flash-dualboot.sh --os {','.join(c.user_os)} --default {c.default}",
-        "# Hold the key at power-on. Pins are from the gpio-keys node in rk3326-g350-linux.dtb:",
+        f"# ---- {d.name} multi-boot: {boot_title(c)} ----",
+        f"# Generated by flash-dualboot.sh{args}",
+        f"# Hold the key at power-on. Pins are from {d.key_source}:",
         "#   Vol- = GPIO2_A1 = pin 65, Vol+ = GPIO2_A0 = pin 64, both active low.",
         '# U-Boot 2017.09 "gpio input" returns the pin value as exit status, so it is',
         f'# "true" (0) only while the key is held. If the command fails, {osname(c.default)} boots.',
         "#",
         *layout_comment(c),
     ]
+    if c.uboot_os != d.boot[-1]["uboot_os"]:
+        lines.append(f"# Run by the U-Boot of the {osname(c.uboot_os)} image (needed for {osname(c.uboot_os)}).")
     if c.sel("amberelec"):
         lines.append("# AmberELEC updates overwrite this file: restore it from boot.ini.dualboot.")
     return "\n".join(lines) + "\n\n" + extra_keys_block(c) + boot_branches(c)
@@ -2036,6 +2359,16 @@ def show_plan(c: Choices):
     print(f"Device:   {c.device.name}")
     print(f"OSes:     {' '.join(c.user_os)}")
     print(f"U-Boot:   {os.path.basename(c.uboot_img)} (always needed{note})")
+    if c.trust:
+        a, b = c.trust["sectors"]
+        print(f"Trust:    sectors {a}-{b - 1} (BL31) from {os.path.basename(c.device.images[c.trust['os']])}")
+        others = [osname(o) for o in c.user_os if o != c.trust["os"]]
+        print(f"WARNING:  {', '.join(others)} with {osname(c.trust['os'])}'s trust image: not tested yet.")
+    if c.panel:
+        p = c.device.panels
+        print(f"Panel:    {c.panel} ({p['dir']}/ in the {osname(p['os'])} image; its dtbs go to "
+              f"{', '.join(osname(o) for o in p['for'] if c.sel(o))}"
+              f"{' and ' if any(c.sel(o) for o in p['for']) else ''}p1)")
     used = [o for o in c.device.all_os if c.sel(o)]
     print("Images:   " + "\n          ".join(f"{osname(o)}: {os.path.basename(c.device.images[o])}"
                                           for o in used))
@@ -2049,7 +2382,8 @@ def show_plan(c: Choices):
         print("WARNING:  MustardOS has not been tested with the ROCKNIX U-Boot (needed for ROCKNIX).")
     untested = [osname(o) for o in c.device.untested.get(c.bootmode, ()) if c.sel(o)]
     if untested:
-        uboot = " with the ROCKNIX U-Boot" if c.bootmode == "scr-g350" else ""
+        uboot = ("" if c.uboot_os == c.device.boot[-1]["uboot_os"]
+                 else f" with the {osname(c.uboot_os)} U-Boot")
         print(f"WARNING:  not tested on a {c.device.name}{uboot} yet: {', '.join(untested)}.")
     print(f"Keys:     no key = {osname(c.default)}")
     for key, os_key in zip(c.device.keys, c.key_os):
@@ -2095,9 +2429,15 @@ def print_plan(c: Choices, boot_cfg: str):
     else:
         print(f"\n---- U-Boot env additions (p{c.n('ENV')} \"env\")")
     print(boot_cfg, end="")
-    if c.bootmode == "scr-g350":
+    if Rocknix.uses_extlinux(c):
         print(f"\n---- ROCKNIX /extlinux/extlinux.conf.dualboot (p{c.n('RNX_BOOT')})")
         print(OS_BY_KEY["rocknix"].extlinux(c), end="")
+        found = Rocknix.panel(c) if c.sel("rocknix") else None
+        if found:
+            print(f"\n---- ROCKNIX /{c.dtb('rocknix')} = {c.device.dtb['rocknix']} with {found[0]}:")
+            print('  compatible = "rocknix,generic-dsi"')
+            print("  panel_description (from the --panel stock dtb, as importpanel.py):")
+            print("".join(f"    {ln}\n" for ln in found[1]), end="")
     for os_key in c.device.os_boot_ini:
         if c.sel(os_key):
             o = OS_BY_KEY[os_key]
@@ -2678,6 +3018,15 @@ def flash(c: Choices, boot_cfg: str):
     log(f"Writing U-Boot (sectors {first}-{end - 1}) from {os.path.basename(c.uboot_img)}")
     run(["dd", f"if={c.uboot_img}", f"of={dev}", f"bs={S}", f"skip={first}", f"seek={first}",
          f"count={end - first}", "conv=notrunc,fsync", "status=none"])
+    if c.trust:
+        img, (a, b) = c.device.images[c.trust["os"]], c.trust["sectors"]
+        with open(img, "rb") as f:
+            f.seek(a * S)
+            if f.read(4) != b"BL3X":
+                die(f"no trust image (BL3X) at sector {a} of {img}")
+        log(f"Writing the trust image (BL31, sectors {a}-{b - 1}) from {os.path.basename(img)}")
+        run(["dd", f"if={img}", f"of={dev}", f"bs={S}", f"skip={a}", f"seek={a}",
+             f"count={b - a}", "conv=notrunc,fsync", "status=none"])
 
     # 3. copy the OS partitions, fix their filesystems, create the ROM filesystems
     for o in c.oses:
@@ -2751,6 +3100,23 @@ def android_boot_image(kernel: bytes, o: dict) -> bytes:
     return pad(head) + pad(kernel)
 
 
+def rocknix_panel_dtb(c: Choices, boot: str):
+    """ROCKNIX's dtb with the --panel board's panel (what mipi-panel.dtbo would apply):
+    a copy named os_opts panel_dtb, which extlinux.conf.dualboot loads."""
+    found = Rocknix.panel(c)
+    if not found:
+        die(f"no stock dtb for the ROCKNIX panel in {c.panel_dir}")
+    target, lines = found
+    src, dst = f"{boot}/{c.device.dtb['rocknix']}", f"{boot}/{c.dtb('rocknix')}"
+    log(f"ROCKNIX: {os.path.basename(dst)} = {os.path.basename(src)} + the {c.panel} panel "
+        f"({len(lines)} panel_description lines)")
+    shutil.copyfile(src, dst)
+    run(["fdtput", "-t", "s", dst, target, "compatible", "rocknix,generic-dsi"])
+    run(["fdtput", "-t", "s", dst, target, "panel_description", *lines])
+    if output(["fdtget", dst, target, "compatible"]).strip() != "rocknix,generic-dsi":
+        die(f"could not write the panel into {dst}")
+
+
 def fix_dtb(path: str, fixes: dict):
     """CubeXX ROCKNIX dtb under the vendor boot chain (fdtput edits in place):
     - a /memory node if it has none (the vendor bootm only updates the memory banks);
@@ -2778,12 +3144,41 @@ def fix_dtb(path: str, fixes: dict):
 
 
 def copy_from_darkos_boot(c: Choices, name: str, dst_dir: str):
-    """Copy a file from the BOOT partition inside the dArkOS image (G350)."""
+    """Copy a file (name: a path on it) from the BOOT partition inside the dArkOS image
+    (G350, R36S) to dst_dir, keeping its base name."""
     img, src = c.device.images["darkos"], c.device.src["darkos"][0]
     loop_opts = f"ro,loop,offset={src.start * S},sizelimit={src.size * S}"
     with mounted(c, img, "vfat", "drkimg", loop_opts) as drk:
         need_file(f"{drk}/{name}")
-        shutil.copyfile(f"{drk}/{name}", f"{dst_dir}/{name}")
+        shutil.copyfile(f"{drk}/{name}", f"{dst_dir}/{os.path.basename(name)}")
+
+
+def panel_files(c: Choices) -> list:
+    """Files in the chosen --panel folder (read from the image without mounting)."""
+    p = c.device.panels
+    img, src = c.device.images[p["os"]], c.device.src[p["os"]][0]
+    files = sorted(k for k, is_dir in fat_listdir(img, src.start, c.panel_dir).items() if not is_dir)
+    if not files:
+        die(f"no files in {c.panel_dir} of {img}")
+    return files
+
+
+def install_panel(c: Choices, os_key: str, dst: str):
+    """--panel files onto an OS's BOOT (mounted at dst). The panels OS (dArkOS) gets what
+    its own dtb selector (dtb/select_device.ps1) does: every .dtb in the root removed, then
+    the folder's files copied (not a boot.ini: the script writes its own). Other OSes
+    get only their dtb (Device.dtb) from it."""
+    files = panel_files(c)
+    if os_key == c.device.panels["os"]:
+        rm_f(*glob.glob(f"{dst}/*.dtb"))
+        wanted = [f for f in files if f.lower() != "boot.ini"]
+    else:
+        wanted = [c.dtb(os_key)]
+        if wanted[0] not in files:
+            die(f"{c.panel_dir} has no {wanted[0]} (needed by {osname(os_key)})")
+    log(f"{osname(os_key)}: {', '.join(wanted)} from {c.panel_dir} (--panel)")
+    for f in wanted:
+        copy_from_darkos_boot(c, f"{c.panel_dir}/{f}", dst)
 
 
 def env_parse(blob: bytes, where: str) -> list:
@@ -2845,8 +3240,15 @@ def install_boot_config(c: Choices, boot_cfg: str):
                 shutil.copyfile(f"{p1}/boot.ini", f"{p1}/boot.ini.amberelec")
             shutil.copyfile(generated, f"{p1}/boot.ini")
             shutil.copyfile(generated, f"{p1}/boot.ini.dualboot")
-            # U-Boot loads logo.bmp from mmc 1:1; take it from the dArkOS image's BOOT partition.
-            copy_from_darkos_boot(c, "logo.bmp", p1)
+            # U-Boot loads logo.bmp from mmc 1:1; take it from the dArkOS image's BOOT
+            # partition (the --panel folder's, for its screen size, when it has one).
+            panel_logo = c.panel and "logo.bmp" in panel_files(c)
+            copy_from_darkos_boot(c, f"{c.panel_dir}/logo.bmp" if panel_logo else "logo.bmp", p1)
+            if c.panel:                  # and its own dtb (rg351*-uboot.dtb), as on one-OS cards
+                rm_f(*glob.glob(f"{p1}/*-uboot.dtb"))
+                for f in panel_files(c):
+                    if f.endswith("-uboot.dtb"):
+                        copy_from_darkos_boot(c, f"{c.panel_dir}/{f}", p1)
         else:
             shutil.copyfile(generated, f"{p1}/boot.cmd")
             run(["mkimage", "-A", "arm64", "-O", "linux", "-T", "script", "-C", "none",

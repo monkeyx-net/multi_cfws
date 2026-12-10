@@ -3,7 +3,7 @@
 `src/flash-dualboot.py` needs Python 3.8 or newer (standard library only).
 
 ```sh
-sudo python3 src/flash-dualboot.py [--device g350|cubexx|rgb30] --os LIST [--default OS] [--restore DIR] [--pmamber] [--frontend NAME] [--plan] [/dev/sdX]
+sudo python3 src/flash-dualboot.py [--device g350|cubexx|r36s|rgb30] --os LIST [--default OS] [--panel NAME] [--restore DIR] [--pmamber] [--frontend NAME] [--plan] [/dev/sdX]
 sudo python3 src/flash-dualboot.py --backup DIR [/dev/sdX]
 
 sudo python3 src/flash-dualboot.py --os amberelec,darkos,mustardos /dev/sdb   # G350, dArkOS default
@@ -11,18 +11,22 @@ sudo python3 src/flash-dualboot.py --os amberelec,mustardos --default mustardos 
 sudo python3 src/flash-dualboot.py --device rgb30 --os darkos,knulli,rocknix /dev/sdb
 python3 src/flash-dualboot.py --plan --os darkos,mustardos     # dry run, no root needed
 python3 src/flash-dualboot.py --plan --device rgb30 --os knulli,rocknix
+python3 src/flash-dualboot.py --plan --device r36s --os amberelec,darkos,rocknix --panel "R36S-V21 2024-12-18 2550"
 # images somewhere else:
 sudo IMGDIR=/path/to/images python3 src/flash-dualboot.py --os darkos,mustardos /dev/sdb
 ```
 
-- `--device`: `g350` (default), `rgb30` or `cubexx`.
+- `--device`: `g350` (default), `rgb30`, `cubexx` or `r36s`.
 - `--os` (required): comma list naming 2 or more OSes of that device (up to 6 on the
-  G350, 4 on the RGB30, 3 on the CubeXX). There is no default: G350
+  G350, 4 on the RGB30, 3 on the CubeXX and R36S). There is no default: G350
   `amberelec arkos darkos knulli knulli2 mustardos rocknix`, RGB30
-  `arkos darkos knulli knulli2 rocknix`, CubeXX `baseos knulli mustardos rocknix`. `knulli2` is a
+  `arkos darkos knulli knulli2 rocknix`, CubeXX `baseos knulli mustardos rocknix`, R36S
+  `amberelec darkos rocknix`. `knulli2` is a
   [second knulli version](G350#two-knulli-versions-knulli2).
 - `--default`: the OS that boots with no key held. Must be one of `--os`. Default:
   dArkOS if selected, otherwise the first OS listed in `--os`.
+- `--panel NAME` (R36S, required): the board, a folder of `dtb/r36s/` in the dArkOS image.
+  `--plan` lists them. See [R36S](R36S#choosing-the-board---panel).
 - `--plan`: print the key mapping, partition layout, sfdisk script and generated
   `boot.ini` / `boot.cmd` files or CubeXX env variables (and `multiboot-next`, and the card's
   [`autoinstall.json`](PortMaster-autoinstall)), then exit without touching anything. The target defaults to `/dev/sdb`.
@@ -47,6 +51,7 @@ folder).
 | **G350** (`--device g350`, the default)                                                     | `amberelec arkos darkos knulli mustardos rocknix` | **dArkOS G350**, even without `darkos` in `--os`. With `rocknix`: **ROCKNIX** instead |
 | **RGB30** (`--device rgb30`, see [RGB30](RGB30))                                           | `arkos darkos knulli rocknix`                     | **knulli**, even without `knulli` in `--os`                                           |
 | **RG CubeXX** (`--device cubexx`, see [RG CubeXX](RG-CubeXX); ROCKNIX tested on Vol+, BaseOS without a frontend) | `baseos knulli mustardos rocknix`        | **knulli**, even without `knulli` in `--os`                                           |
+| **R36S** (`--device r36s`, see [R36S](R36S); original boards, ROCKNIX untested) | `amberelec darkos rocknix` | **dArkOS R36**, even without `darkos` in `--os` (U-Boot and board dtbs) |
 
 The card's U-Boot is copied from that image. It must be in `img/` even if you don't
 install that OS. The script stops before touching the card if it is missing, and
@@ -54,7 +59,7 @@ install that OS. The script stops before touching the card if it is missing, and
 its dtb, see [ArkOS](ArkOS)).
 
 The image names are listed on each device's page: [G350](G350), [RGB30](RGB30),
-[RG CubeXX](RG-CubeXX).
+[RG CubeXX](RG-CubeXX), [R36S](R36S).
 
 **New image releases:** just put the new `.img` in `img/`. Each device's JSON names
 its images with a `*` for the date or version (e.g. `dArkOS_G350_*.img`), and the
@@ -87,6 +92,7 @@ then Vol+, and on cards with more OSes the next keys:
 | G350   | 2–6           | L1, R1, then L2      |
 | RGB30  | 2–4           | L1                   |
 | CubeXX | 2–3           | none                 |
+| R36S   | 2–3           | none                 |
 
 So all 6 G350 images fit on one card, and all 4 RGB30 images. The script prints the
 mapping before it asks for confirmation. More OSes need a bigger card: each OS's ROM

@@ -42,9 +42,11 @@
     "rocknix": [["p1", 32768, 4194304, "FAT ROCKNIX 2G, UUID 0111-5938"],
                 ["p2", 4227072, 65536, "ext4 STORAGE 32M, UUID b4434352-..."]]
   },
-  "_dtb": "from each OS's boot.ini / extlinux.conf. ArkOS's own rk3326-rg351mp-linux.dtb drives the G350 panel wrong (white, then yellow screen; tested): it gets dArkOS's dtb, same 4.4.189 kernel tree.",
+  "_dtb": "from each OS's boot.ini / extlinux.conf (AmberELEC: its extlinux/<dtb>.conf is used). ArkOS's own rk3326-rg351mp-linux.dtb drives the G350 panel wrong (white, then yellow screen; tested): it gets dArkOS's dtb, same 4.4.189 kernel tree.",
   "dtb": {
+    "amberelec": "rk3326-rg351mp-linux.dtb",
     "arkos": "rk3326-g350-linux.dtb",
+    "darkos": "rk3326-g350-linux.dtb",
     "knulli": "boot/rk3326-batlexp-linux.dtb",
     "rocknix": "rk3326-batlexp-g350.dtb"
   },

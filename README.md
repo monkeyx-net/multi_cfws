@@ -8,12 +8,14 @@ power-on to pick the OS.
 | [G350](https://github.com/monkeyx-net/multi_cfws/wiki/G350) (RK3326) | `amberelec arkos darkos knulli mustardos rocknix` | 2–6 | dArkOS (with `rocknix`: ROCKNIX instead) |
 | [RGB30](https://github.com/monkeyx-net/multi_cfws/wiki/RGB30) (RK3566) | `arkos darkos knulli rocknix` | 2–4 | knulli |
 | [RG CubeXX](https://github.com/monkeyx-net/multi_cfws/wiki/RG-CubeXX) (H700) | `baseos knulli mustardos rocknix` | 2–3 | knulli |
+| [R36S](https://github.com/monkeyx-net/multi_cfws/wiki/R36S) (RK3326, original boards) | `amberelec darkos rocknix` | 2–3 | dArkOS R36 |
 
 On the G350 and RGB30, `knulli2` adds a second knulli version with its own ROMs (untested,
 [details](https://github.com/monkeyx-net/multi_cfws/wiki/G350#two-knulli-versions-knulli2)).
 
 The "always needed" image supplies the card's U-Boot, even if you don't install that OS.
-ArkOS on the G350 also needs the dArkOS image.
+ArkOS on the G350 also needs the dArkOS image. The R36S always needs the dArkOS R36 image
+for its board dtbs: name your board with `--panel` (`--plan` lists them).
 
 ## Quick start
 
@@ -35,8 +37,8 @@ of 32GB or more (six OSes need about 68GB, so a 128GB card).
    sudo python3 src/flash-dualboot.py --os amberelec,darkos,mustardos --default darkos /dev/sdX
    ```
 
-Replace `/dev/sdX` with your card. For the other devices add `--device rgb30` or
-`--device cubexx`. All options: [Usage](https://github.com/monkeyx-net/multi_cfws/wiki/Usage).
+Replace `/dev/sdX` with your card. For the other devices add `--device rgb30`,
+`--device cubexx` or `--device r36s --panel "R36S-V21 2024-12-18 2550"`. All options: [Usage](https://github.com/monkeyx-net/multi_cfws/wiki/Usage).
 
 ## Keys
 
@@ -48,6 +50,7 @@ table, get:
 | G350 | Vol-, Vol+, L1, R1, L2 |
 | RGB30 | Vol-, Vol+, L1 |
 | RG CubeXX | Vol-, Vol+ |
+| R36S | Vol-, Vol+ |
 
 `--plan` prints the mapping for your card.
 
@@ -90,6 +93,8 @@ sudo python3 src/flash-dualboot.py --os amberelec,darkos,mustardos --restore bac
 - **RGB30:** dArkOS, knulli and ROCKNIX tested; ArkOS untested.
 - **RG CubeXX:** knulli and MustardOS tested; ROCKNIX tested on Vol+ with default knulli
   (on these cards it must not be updated); BaseOS tested without a frontend.
+- **R36S:** AmberELEC + dArkOS tested; ROCKNIX's kernel starts, its display fix is untested. Original R36S boards only; clones
+  and soysauce boards read their volume keys differently.
 - **Untested on a device:** the L1/R1/L2 keys, `multiboot-next`, `multiboot-autoinstall`, `--pmamber`, `--frontend`, and
   backup/restore on a real card.
 

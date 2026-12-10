@@ -1,5 +1,5 @@
 The card each device gets with all its OSes, from `--plan` (G350 and RGB30 on a 128 GB
-card, CubeXX on 64 GB). Fewer OSes keep the same order but leave partitions out; run
+card, CubeXX and R36S on 64 GB). Fewer OSes keep the same order but leave partitions out; run
 `--plan` for your exact layout.
 
 Each diagram shows which key boots which OS. The table under it lists the partitions in
@@ -9,6 +9,7 @@ share the remaining space, so they grow with the card.
 - [G350](#g350)
 - [RGB30](#rgb30)
 - [RG CubeXX](#rg-cubexx)
+- [R36S](#r36s)
 
 ## G350
 
@@ -157,3 +158,35 @@ flowchart LR
   On cards without knulli or MustardOS they fill the free low numbers.
 - With BaseOS as default (or BaseOS + ROCKNIX) there is one more partition: its 32M
   `boot-resource` FAT with its boot logo.
+
+## R36S
+
+MBR, 3 OSes, default dArkOS (original R36S boards; AmberELEC + dArkOS tested, ROCKNIX not).
+
+```mermaid
+flowchart LR
+    S["<b>U-Boot</b><br/>from dArkOS<br/><br/>boot.ini<br/>on p1"]
+    S -- "no key" --> DRK["<b>dArkOS</b><br/>p5-p7"]
+    S -- "Vol-" --> AMB["<b>AmberELEC</b><br/>p1-p3"]
+    S -- "Vol+" --> RNX["<b>ROCKNIX</b><br/>p8-p10"]
+```
+
+| # | OS | Partition | Size |
+|---|---|---|---|
+| **p1** | AmberELEC | **AMBRELC** FAT, boot + shared `boot.ini` + `rg351mp-uboot.dtb` | 2G |
+| **p2** | AmberELEC | **STORAGE** ext4 | 8G |
+| **p3** | AmberELEC | **GAMES** exFAT, roms | rest |
+| p4 | - | extended (holds p5 onwards) | - |
+| p5 | dArkOS | EASYROMS exFAT, roms | rest |
+| p6 | dArkOS | BOOT FAT, `--panel` dtbs | 100M |
+| p7 | dArkOS | ROOTFS btrfs | 12G |
+| p8 | ROCKNIX | ROCKNIX FAT, boot | 2G |
+| p9 | ROCKNIX | STORAGE ext4 | 8G |
+| p10 | ROCKNIX | GAMES exFAT, roms | rest |
+
+- The same order as the G350 (`layout_g350`). U-Boot (sectors 64-32767) always comes from
+  the dArkOS image and runs `boot.ini` (ROCKNIX's own U-Boot gave black screens). With
+  ROCKNIX, its trust image (BL31, sectors 24576-32767) replaces dArkOS's (tested with dArkOS
+  and AmberELEC).
+- AmberELEC must be p1-p3. Without AmberELEC, p1 is a 64M `BOOTSEL`.
+- AmberELEC and ROCKNIX boot by filesystem UUID, dArkOS by PARTUUID.

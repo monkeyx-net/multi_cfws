@@ -1,5 +1,5 @@
 multi_cfws builds an SD card that boots several handheld firmwares on the G350 (RK3326),
-RGB30 (RK3566) or RG CubeXX (H700). The [README](https://github.com/monkeyx-net/multi_cfws#readme)
+RGB30 (RK3566), RG CubeXX (H700) or R36S (RK3326). The [README](https://github.com/monkeyx-net/multi_cfws#readme)
 is the short version.
 
 - [Usage](Usage): options, images, keys
@@ -11,5 +11,6 @@ is the short version.
 - [ArkOS](ArkOS) (G350 and RGB30)
 - [RGB30](RGB30)
 - [RG CubeXX](RG-CubeXX): knulli, MustardOS, ROCKNIX, BaseOS
+- [R36S](R36S): dArkOS, AmberELEC, ROCKNIX; `--panel`
 - [Partition layouts](Partition-layouts) (diagrams)
 - [Files](Files)

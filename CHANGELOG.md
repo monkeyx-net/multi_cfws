@@ -4,6 +4,29 @@ Newest first. Not every version has a git tag; those before V0.6.1 were numbered
 afterwards. Trivial commits (link fixes, formatting, notes only) are left out. Test
 results are as of each commit.
 
+## V0.6.7 (2026-12-10)
+
+- **R36S** (`--device r36s`): dArkOS (dArkOSRE R36), AmberELEC (the RG351MP build) and
+  ROCKNIX (the RK3326 `a` build), 2-3 per card, Vol-/Vol+ as on the G350. Original R36S
+  boards only: clones and soysauce boards read their volume keys differently.
+- **`--panel NAME`** (required on the R36S): the board, one of the `dtb/r36s/` folders in
+  the dArkOS image; `--plan` lists them. dArkOS gets that folder's dtbs, as its own dtb
+  selector would copy them; AmberELEC boots with the same dtb; p1 gets its U-Boot dtb.
+- Every R36S card uses dArkOS's U-Boot. With ROCKNIX's own U-Boot all three OSes stayed
+  black (tested), so it is not used. ROCKNIX does not start from dArkOS's U-Boot with its
+  2018 trusted firmware (tested), so with ROCKNIX on the card the trusted firmware (BL31)
+  comes from the ROCKNIX image (tested: dArkOS and AmberELEC still boot, ROCKNIX's kernel
+  starts).
+- ROCKNIX on the R36S gets the `--panel` board's display: the script converts the board's dtb
+  as ROCKNIX's `importpanel.py` does and writes it into a copy of ROCKNIX's dtb, since dArkOS's
+  U-Boot cannot apply ROCKNIX's panel overlay. Without it the screen showed corrupted
+  squares (tested). Untested with it.
+- `fdtput`/`fdtget` (`device-tree-compiler`) are listed in the tool requirements; ROCKNIX on
+  the CubeXX already needed them.
+- Tested on an R36S (R36S-V21 2024-12-18 2537 board, `--panel "R36S-V21 2024-12-18 2550"`,
+  whose dtb is the same as 2552's): AmberELEC + dArkOS boot. ROCKNIX untested with its panel. G350, RGB30
+  and CubeXX `--plan` output is unchanged.
+
 ## V0.6.6 (2026-12-06)
 
 - **Files for a port on every OS** (`multiboot-autoinstall -p PORT/DIR FILE|FOLDER ...`):

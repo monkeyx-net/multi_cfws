@@ -9,5 +9,6 @@
 - [ArkOS](ArkOS) (G350 and RGB30)
 - [RGB30](RGB30)
 - [RG CubeXX](RG-CubeXX)
+- [R36S](R36S)
 - [Partition layouts](Partition-layouts)
 - [Files](Files)

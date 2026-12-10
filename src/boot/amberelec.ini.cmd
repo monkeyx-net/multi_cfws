@@ -3,4 +3,4 @@
   setenv loadaddr "0x00200000"
   setenv scriptaddr "0x00500000"
   setenv kernel_addr_r "0x02008000"
-  sysboot mmc 1:@BOOTX@ any ${scriptaddr} /extlinux/rk3326-rg351mp-linux.dtb.conf
+  sysboot mmc 1:@BOOTX@ any ${scriptaddr} /extlinux/@DTB@.conf
