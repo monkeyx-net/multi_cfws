@@ -1,5 +1,7 @@
 # multi_cfws
 
+![multi_cfws: an R36S showing the multi-boot menu, surrounded by the AmberELEC, ArkOS, dArkOS, knulli, MustardOS, ROCKNIX and BaseOS logos](docs/banner.png)
+
 Builds one SD card that boots several custom firmwares on a handheld. Hold a key at
 power-on to pick the OS.
 
