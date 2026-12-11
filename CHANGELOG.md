@@ -4,6 +4,21 @@ Newest first. Not every version has a git tag; those before V0.6.1 were numbered
 afterwards. Trivial commits (link fixes, formatting, notes only) are left out. Test
 results are as of each commit.
 
+## V0.6.9 (2026-12-11)
+
+- **R36S tested on a device** (board R36S-V21 2024-12-18 2537): knulli and ROCKNIX boot,
+  with picture (so ROCKNIX's panel dtb works), controls and sound, and AmberELEC, dArkOS
+  and knulli boot on ROCKNIX's trust image. `--plan` no longer warns about these.
+- **Wi-Fi on the R36S** (built-in RTL8188EUS) connects in dArkOS and AmberELEC only.
+  knulli and ROCKNIX list networks but don't connect. That's their drivers (staging
+  `r8188eu`, mainline `rtl8xxxu`), not the multi-boot card: see the R36S wiki page.
+- **L1** picks the 4th OS on an R36S card (tested).
+- **AmberELEC sound on the R36S:** it had none, because AmberELEC only turns its speaker
+  path on for the dtb models it knows. Its copy of the board dtb now has the model
+  `Anbernic RG351MP` (the audio hardware nodes are identical). Not yet tested on a
+  device. On a card built with an older version,
+  `amixer cset name='Playback Path' SPK_HP` turns the sound on until the next reboot.
+
 ## V0.6.8 (2026-12-11)
 
 - **knulli on the R36S** (`--os` now `amberelec darkos knulli rocknix`, 2-4 per card), from

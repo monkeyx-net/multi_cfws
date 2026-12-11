@@ -167,8 +167,8 @@ Vol- AmberELEC, Vol+ MustardOS.
 
 ## Constraints that are easy to break (R36S)
 
-Tested on an R36S (board R36S-V21 2024-12-18 2537, `--panel` 2550): AmberELEC + dArkOS boot
-(V0.6.7). ROCKNIX fails from dArkOS's U-Boot as is (then dArkOS boots).
+Tested on an R36S (board R36S-V21 2024-12-18 2537, `--panel` 2550): AmberELEC, dArkOS,
+knulli and ROCKNIX boot with picture, controls and sound, L1 works (V0.6.8).
 
 - **Original R36S boards only** (dArkOS `dtb/r36s/`): Vol- GPIO2_A1 (65), Vol+ GPIO2_A0 (64),
   as on the G350, so `layout_g350` (`"layout": "g350"`) and `boot_ini_g350` are reused.
@@ -191,7 +191,10 @@ Tested on an R36S (board R36S-V21 2024-12-18 2537, `--panel` 2550): AmberELEC + 
 - **AmberELEC (RG351MP build) has no R36S dtb**: it gets dArkOS's board dtb and
   `extlinux/<dtb>.conf`, a copy of `os_opts.amberelec.extlinux_base` with the FDT line
   changed; `amberelec.ini.cmd` runs `/extlinux/@DTB@.conf` (G350: `dtb.amberelec` =
-  `rk3326-rg351mp-linux.dtb`, so its output is unchanged).
+  `rk3326-rg351mp-linux.dtb`, so its output is unchanged). Its copy gets `model =
+  "Anbernic RG351MP"` (`os_opts.amberelec.model`, `fdtput`): its `autostart.sh` sets
+  `Playback Path` SPK_HP only for known models (no sound with the board's model, tested;
+  the fix is untested). Its other model checks only add `/storage/.config/device` (R3xS).
 - **U-Boot: always dArkOS's** (RG351 Hardkernel 2017.09, `ini`, tested). Never ROCKNIX's
   own (from its `a` image, same `odroidgoa` family, with overlay support): with it on an
   amberelec,darkos,rocknix card all three OSes stayed black, with no logo (tested). Both
@@ -200,13 +203,13 @@ Tested on an R36S (board R36S-V21 2024-12-18 2537, `--panel` 2550): AmberELEC + 
   from dArkOS's U-Boot (tested, R36S; the G350 too). dArkOS's BL31 is from 2018 (with
   OP-TEE), ROCKNIX's is rkbin v1.37 (2026). With ROCKNIX, `flash` writes sectors 24576-32767
   from the ROCKNIX image after the U-Boot area (checked for `BL3X`), keeping dArkOS's
-  loader and U-Boot. Tested: dArkOS and AmberELEC boot on it, ROCKNIX's kernel starts.
+  loader and U-Boot. Tested: AmberELEC, dArkOS, knulli and ROCKNIX boot on it.
 - **ROCKNIX panel (`os_opts.rocknix.panel_dtb`)**: its R36S dtb drives an ST7703; on the
   V21 board that gave grey corrupted squares, then blank (tested). `panel_description`
   ports ROCKNIX's `importpanel.py` (stdlib, `fdt_parse`; same 167 lines as the original for
   the V21 dtb) from the `--panel` stock dtb; `rocknix_panel_dtb` writes `compatible =
   "rocknix,generic-dsi"` + `panel_description` into a copy (`fdtput`; same tree as
-  `fdtoverlay` with its dtbo), which extlinux.conf.dualboot loads. Untested on the device.
+  `fdtoverlay` with its dtbo), which extlinux.conf.dualboot loads. Tested: picture works.
 - **ROCKNIX (`a` build)** boots with `rocknix.ini.cmd` (sysboot, as its boot.scr,
   plus `fdt_addr_r`) and `extlinux.conf.dualboot` (`Rocknix.uses_extlinux`), by filesystem
   UUID (`uuids`). No `FDTOVERLAYS`: dArkOS's U-Boot lacks `CONFIG_OF_LIBFDT_OVERLAY`
@@ -219,7 +222,12 @@ Tested on an R36S (board R36S-V21 2024-12-18 2537, `--panel` 2550): AmberELEC + 
   `bootm`), with the `--panel` dtb (`panels.for`, copied by `install_panel` in
   `Knulli.prepare`), not its own "R35S/R36S fix by lxc" `boot/rk3326-rg351mp-linux.dtb`.
   A 4th OS gets L1 (pin 70, as on the G350; `extra_key_source` fills `@KEY_DTB@` in
-  `keys.ini.extra.cmd`). Both untested on a device.
+  `keys.ini.extra.cmd`). Both tested (knulli: picture, controls, sound).
+- **Wi-Fi is not the card's to fix**: the built-in RTL8188EUS (`0bda:8179`) sits on the
+  internal USB (dwc2), not in the dtb, so dtb/boot changes can't affect it. It connects in
+  dArkOS and AmberELEC (Realtek vendor `8188eu` v5.2.2.3). knulli (staging `r8188eu`,
+  4.4.189) and ROCKNIX (`rtl8xxxu`, 7.1.2) list networks but don't connect (tested); both
+  images ship no other driver for it. A module from another OS's kernel won't load.
 - dArkOS R36's initramfs honours `root=` (`scripts/local` `dev_id="$1"`), so
   `root=PARTUUID` as on the G350.
 

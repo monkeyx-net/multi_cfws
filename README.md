@@ -93,10 +93,12 @@ sudo python3 src/flash-dualboot.py --os amberelec,darkos,mustardos --restore bac
 - **RGB30:** dArkOS, knulli and ROCKNIX tested; ArkOS untested.
 - **RG CubeXX:** knulli and MustardOS tested; ROCKNIX tested on Vol+ with default knulli
   (on these cards it must not be updated); BaseOS tested without a frontend.
-- **R36S:** AmberELEC + dArkOS tested; ROCKNIX's kernel starts, its display fix is untested;
-  knulli and L1 untested. Original R36S boards only; clones
+- **R36S:** AmberELEC, dArkOS, knulli, ROCKNIX and L1 tested; AmberELEC's sound fix
+  untested; Wi-Fi only connects in dArkOS and AmberELEC (knulli's and ROCKNIX's drivers
+  for the RTL8188EUS). Original R36S
+  boards only; clones
   and soysauce boards read their volume keys differently.
-- **Untested on a device:** the L1/R1/L2 keys, `multiboot-next`, `multiboot-autoinstall`, `--pmamber`, `--frontend`, and
+- **Untested on a device:** the L1/R1/L2 keys (except L1 on the R36S), `multiboot-next`, `multiboot-autoinstall`, `--pmamber`, `--frontend`, and
   backup/restore on a real card.
 
 ## More

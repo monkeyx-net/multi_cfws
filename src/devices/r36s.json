@@ -12,7 +12,7 @@
   "table": "mbr",
   "layout": "g350",
   "uboot_sectors": [64, 32768],
-  "_boot": "dArkOS's RG351 Hardkernel U-Boot 2017.09 runs boot.ini from p1 (tested: AmberELEC + dArkOS boot). Always this one: with ROCKNIX's own U-Boot (from its a image) all three OSes stayed black (tested). ROCKNIX's kernel fails on it with dArkOS's 2018 BL31 (tested), so with ROCKNIX the trust image (BL31 v1.37, sectors 24576-32767) comes from the ROCKNIX image (untested).",
+  "_boot": "dArkOS's RG351 Hardkernel U-Boot 2017.09 runs boot.ini from p1 (tested: AmberELEC + dArkOS boot). Always this one: with ROCKNIX's own U-Boot (from its a image) all three OSes stayed black (tested). ROCKNIX's kernel fails on it with dArkOS's 2018 BL31 (tested), so with ROCKNIX the trust image (BL31 v1.37, sectors 24576-32767) comes from the ROCKNIX image (tested: all four OSes boot on it).",
   "boot": [
     {"if": "rocknix", "bootmode": "ini", "uboot_os": "darkos", "trust": {"os": "rocknix", "sectors": [24576, 32768]}},
     {"bootmode": "ini", "uboot_os": "darkos"}
@@ -50,9 +50,9 @@
     "RNX_BOOT": "0112-2230",
     "RNX_STOR": "bee0cb78-210b-4342-9a86-b29576a71828"
   },
-  "_os_opts": "per-OS settings for this device's images. ROCKNIX panel_dtb: its dtb with the --panel board's panel written in (what its mipi-panel.dtbo overlay would do; dArkOS's U-Boot cannot apply overlays); without it ROCKNIX drives an ST7703 panel (tested: corrupted squares, then blank)",
+  "_os_opts": "per-OS settings for this device's images. AmberELEC model: written into its copy of the board dtb, as its autostart.sh only turns the speaker on (Playback Path SPK_HP) for models it knows (no sound with the board's own model, tested). ROCKNIX panel_dtb: its dtb with the --panel board's panel written in (what its mipi-panel.dtbo overlay would do; dArkOS's U-Boot cannot apply overlays); without it ROCKNIX drives an ST7703 panel (tested: corrupted squares, then blank)",
   "os_opts": {
-    "amberelec": {"extlinux_base": "rk3326-rg351mp-linux.dtb.conf"},
+    "amberelec": {"extlinux_base": "rk3326-rg351mp-linux.dtb.conf", "model": "Anbernic RG351MP"},
     "knulli": {"boot_files": ["boot/linux", "boot/uInitrd"]},
     "rocknix": {"panel_dtb": "rk3326-gameconsole-r36s-panel.dtb"}
   },
@@ -67,6 +67,6 @@
     ["KNU_BOOT", "KNU_SHARE"]
   ],
   "_untested": "per boot mode: OSes not yet booted on a device that way (--plan warns)",
-  "untested": {"ini": ["knulli", "rocknix"]},
-  "_untested_note": "with ROCKNIX on the card, AmberELEC and dArkOS also run on ROCKNIX's BL31: untested"
+  "untested": {},
+  "_untested_note": "tested: all four boot, AmberELEC, dArkOS and knulli also on ROCKNIX's BL31. Wi-Fi (built-in RTL8188EUS on USB) connects only in dArkOS and AmberELEC (vendor 8188eu driver); knulli (staging r8188eu) and ROCKNIX (rtl8xxxu) scan but do not connect: their drivers, not the card"
 }

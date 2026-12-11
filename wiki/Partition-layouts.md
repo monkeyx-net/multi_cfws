@@ -190,8 +190,8 @@ flowchart LR
 
 - The same order as the G350 (`layout_g350`). U-Boot (sectors 64-32767) always comes from
   the dArkOS image and runs `boot.ini` (ROCKNIX's own U-Boot gave black screens). With
-  ROCKNIX, its trust image (BL31, sectors 24576-32767) replaces dArkOS's (tested with dArkOS
-  and AmberELEC).
+  ROCKNIX, its trust image (BL31, sectors 24576-32767) replaces dArkOS's (tested with all four
+  OSes).
 - AmberELEC must be p1-p3. Without AmberELEC, p1 is a 64M `BOOTSEL`. knulli must be p5/p6
   (it finds `/userdata` on the next partition, one digit only).
 - Rest = the free space shared equally (5.8G each on a 64 GB card).

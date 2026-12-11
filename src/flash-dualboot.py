@@ -1247,6 +1247,10 @@ class AmberELEC(OS):
         ".cache/system_timezone",
     )),)
 
+    def tools_for(self, c) -> tuple:
+        model = c.panel and c.device.opt(self.key, "model")
+        return self.tools + (("fdtput", "fdtget") if model else ())
+
     def fix_fs(self, c):
         log("AmberELEC STORAGE: fsck + grow to 8G + remove .please_resize_me")
         grow_storage(c.part("AMB_STOR"))
@@ -1262,6 +1266,14 @@ class AmberELEC(OS):
             base = c.device.opt(self.key, "extlinux_base")
             with mounted(c, c.part("AMB_BOOT"), "vfat", "ambboot") as boot:
                 install_panel(c, self.key, boot)
+                model = c.device.opt(self.key, "model")
+                if model:
+                    # Its autostart.sh only sets 'Playback Path' SPK_HP (else no sound) for
+                    # the dtb models it knows, so its copy of the board dtb gets one.
+                    log(f"AmberELEC: {dtb} model -> {model}")
+                    run(["fdtput", "-t", "s", f"{boot}/{dtb}", "/", "model", model])
+                    if output(["fdtget", f"{boot}/{dtb}", "/", "model"]).strip() != model:
+                        die(f"AmberELEC: could not set the model of {dtb}")
                 need_file(f"{boot}/extlinux/{base}")
                 conf = re.sub(r"(?m)^(\s*FDT\s+).*$", lambda m: f"{m[1]}/{dtb}", read(f"{boot}/extlinux/{base}"), count=1)
                 write(f"{boot}/extlinux/{dtb}.conf", conf)
@@ -2365,8 +2377,6 @@ def show_plan(c: Choices):
     if c.trust:
         a, b = c.trust["sectors"]
         print(f"Trust:    sectors {a}-{b - 1} (BL31) from {os.path.basename(c.device.images[c.trust['os']])}")
-        others = [osname(o) for o in c.user_os if o != c.trust["os"]]
-        print(f"WARNING:  {', '.join(others)} with {osname(c.trust['os'])}'s trust image: not tested yet.")
     if c.panel:
         p = c.device.panels
         print(f"Panel:    {c.panel} ({p['dir']}/ in the {osname(p['os'])} image; its dtbs go to "
