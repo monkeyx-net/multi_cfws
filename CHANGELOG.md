@@ -4,6 +4,14 @@ Newest first. Not every version has a git tag; those before V0.6.1 were numbered
 afterwards. Trivial commits (link fixes, formatting, notes only) are left out. Test
 results are as of each commit.
 
+## V0.6.10 (2026-12-11)
+
+- **AmberELEC volume keys on the R36S:** they did nothing, because AmberELEC reads them from
+  `/dev/input/by-path/platform-rg351-keys-event`, which is named after the key node in the
+  dtb, and the R36S board dtb calls that node `odroidgo3-keys`. AmberELEC's copy of the
+  board dtb now has it renamed to `rg351-keys` (same keys and pins). Not yet tested on a
+  device. `--plan` output is unchanged.
+
 ## V0.6.9 (2026-12-11)
 
 - **R36S tested on a device** (board R36S-V21 2024-12-18 2537): knulli and ROCKNIX boot,

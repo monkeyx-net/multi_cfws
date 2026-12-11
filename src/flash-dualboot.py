@@ -357,6 +357,51 @@ def fdt_parse(blob: bytes) -> dict:
             die(f"bad device tree token {tok}")
 
 
+def fdt_rename_node(blob: bytes, path: str, new: str) -> bytes:
+    """Renames the node at path (fdtput can't). Only the struct block changes size; the
+    header's offsets and sizes are rewritten (mem_rsvmap before struct, strings after)."""
+    magic, _, off_struct, off_strings, off_rsv, version, _, _, size_strings, size_struct = \
+        struct.unpack_from(">10I", blob, 0)
+    if magic != 0xD00DFEED or version < 17 or not off_rsv < off_struct < off_strings:
+        die("unsupported device tree blob")
+    out, names, pos, found = bytearray(), [], off_struct, False
+    while True:
+        tok = struct.unpack_from(">I", blob, pos)[0]
+        if tok == 1:                                    # FDT_BEGIN_NODE
+            end = blob.index(b"\0", pos + 4)
+            names.append(blob[pos + 4:end].decode())
+            nxt = (end + 4) & ~3
+            if "/" + "/".join(names[1:]) == path:
+                found = True
+                raw = new.encode() + b"\0"
+                out += blob[pos:pos + 4] + raw + b"\0" * (-len(raw) % 4)
+            else:
+                out += blob[pos:nxt]
+        else:
+            if tok == 2:                                # FDT_END_NODE
+                names.pop()
+                nxt = pos + 4
+            elif tok == 3:                              # FDT_PROP
+                nxt = (pos + 12 + struct.unpack_from(">I", blob, pos + 4)[0] + 3) & ~3
+            elif tok in (4, 9):                         # FDT_NOP, FDT_END
+                nxt = pos + 4
+            else:
+                die(f"bad device tree token {tok}")
+            out += blob[pos:nxt]
+            if tok == 9:
+                break
+        pos = nxt
+    if not found:
+        die(f"no {path} in the device tree")
+    strings = blob[off_strings:off_strings + size_strings]
+    head = bytearray(blob[:off_struct])
+    new_strings = off_struct + len(out)
+    struct.pack_into(">I", head, 4, new_strings + len(strings))         # totalsize
+    struct.pack_into(">I", head, 12, new_strings)                       # off_dt_strings
+    struct.pack_into(">I", head, 36, len(out))                          # size_dt_struct
+    return bytes(head + out + strings)
+
+
 # A stock (vendor 4.4) dtb's DSI panel -> ROCKNIX's "rocknix,generic-dsi" panel_description,
 # as ROCKNIX's /usr/libexec/generic-dsi/importpanel.py does (GPL-2.0-or-later, ROCKNIX;
 # ported to the standard library; its dtbo output, without comments). ROCKNIX applies it
@@ -1248,8 +1293,34 @@ class AmberELEC(OS):
     )),)
 
     def tools_for(self, c) -> tuple:
-        model = c.panel and c.device.opt(self.key, "model")
-        return self.tools + (("fdtput", "fdtget") if model else ())
+        fdt = c.panel and (c.device.opt(self.key, "model") or c.device.opt(self.key, "rename_nodes"))
+        return self.tools + (("fdtput", "fdtget") if fdt else ())
+
+    def fix_dtb(self, c, path: str):
+        """os_opts rename_nodes ({"/old": "new"}, top-level nodes): its volume_sense.sh reads
+        the volume keys from /dev/input/by-path/platform-rg351-keys-event, named after the
+        gpio-keys node."""
+        renames = c.device.opt(self.key, "rename_nodes") or {}
+        if not renames:
+            return
+        name = os.path.basename(path)
+        with open(path, "rb") as f:
+            blob = f.read()
+        for old, new in renames.items():
+            if old not in fdt_parse(blob):
+                die(f"AmberELEC: no {old} in {name}")
+            log(f"AmberELEC: {name} node {old} -> /{new}")
+            blob = fdt_rename_node(blob, old, new)
+        with open(path, "wb") as f:
+            f.write(blob)
+        for label, value in fdt_parse(blob).get("/__symbols__", {}).items():
+            target = value.rstrip(b"\0").decode(errors="replace")
+            if target in renames:                               # gpio_keys = "/odroidgo3-keys"
+                run(["fdtput", "-t", "s", path, "/__symbols__", label, "/" + renames[target]])
+        with open(path, "rb") as f:
+            nodes = fdt_parse(f.read())
+        if any(o in nodes or "/" + n not in nodes for o, n in renames.items()):
+            die(f"AmberELEC: renaming nodes in {name} failed")
 
     def fix_fs(self, c):
         log("AmberELEC STORAGE: fsck + grow to 8G + remove .please_resize_me")
@@ -1266,6 +1337,7 @@ class AmberELEC(OS):
             base = c.device.opt(self.key, "extlinux_base")
             with mounted(c, c.part("AMB_BOOT"), "vfat", "ambboot") as boot:
                 install_panel(c, self.key, boot)
+                self.fix_dtb(c, f"{boot}/{dtb}")
                 model = c.device.opt(self.key, "model")
                 if model:
                     # Its autostart.sh only sets 'Playback Path' SPK_HP (else no sound) for

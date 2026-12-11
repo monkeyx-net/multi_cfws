@@ -195,6 +195,10 @@ knulli and ROCKNIX boot with picture, controls and sound, L1 works (V0.6.8).
   "Anbernic RG351MP"` (`os_opts.amberelec.model`, `fdtput`): its `autostart.sh` sets
   `Playback Path` SPK_HP only for known models (no sound with the board's model, tested;
   the fix is untested). Its other model checks only add `/storage/.config/device` (R3xS).
+  Its `volume_sense.sh` reads `/dev/input/by-path/platform-rg351-keys-event` (named after
+  the gpio-keys node): `os_opts.amberelec.rename_nodes` renames `/odroidgo3-keys` to
+  `rg351-keys` (`fdt_rename_node`, stdlib, struct block only; `__symbols__` updated). Volume
+  keys did nothing without it (tested); the fix is untested.
 - **U-Boot: always dArkOS's** (RG351 Hardkernel 2017.09, `ini`, tested). Never ROCKNIX's
   own (from its `a` image, same `odroidgoa` family, with overlay support): with it on an
   amberelec,darkos,rocknix card all three OSes stayed black, with no logo (tested). Both

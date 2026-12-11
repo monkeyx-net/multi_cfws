@@ -50,9 +50,10 @@
     "RNX_BOOT": "0112-2230",
     "RNX_STOR": "bee0cb78-210b-4342-9a86-b29576a71828"
   },
-  "_os_opts": "per-OS settings for this device's images. AmberELEC model: written into its copy of the board dtb, as its autostart.sh only turns the speaker on (Playback Path SPK_HP) for models it knows (no sound with the board's own model, tested). ROCKNIX panel_dtb: its dtb with the --panel board's panel written in (what its mipi-panel.dtbo overlay would do; dArkOS's U-Boot cannot apply overlays); without it ROCKNIX drives an ST7703 panel (tested: corrupted squares, then blank)",
+  "_os_opts": "per-OS settings for this device's images. AmberELEC model: written into its copy of the board dtb, as its autostart.sh only turns the speaker on (Playback Path SPK_HP) for models it knows (no sound with the board's own model, tested). rename_nodes: its volume_sense.sh reads /dev/input/by-path/platform-rg351-keys-event, named after the gpio-keys node (odroidgo3-keys in the board dtb: volume keys did nothing, tested). ROCKNIX panel_dtb: its dtb with the --panel board's panel written in (what its mipi-panel.dtbo overlay would do; dArkOS's U-Boot cannot apply overlays); without it ROCKNIX drives an ST7703 panel (tested: corrupted squares, then blank)",
   "os_opts": {
-    "amberelec": {"extlinux_base": "rk3326-rg351mp-linux.dtb.conf", "model": "Anbernic RG351MP"},
+    "amberelec": {"extlinux_base": "rk3326-rg351mp-linux.dtb.conf", "model": "Anbernic RG351MP",
+                  "rename_nodes": {"/odroidgo3-keys": "rg351-keys"}},
     "knulli": {"boot_files": ["boot/linux", "boot/uInitrd"]},
     "rocknix": {"panel_dtb": "rk3326-gameconsole-r36s-panel.dtb"}
   },
