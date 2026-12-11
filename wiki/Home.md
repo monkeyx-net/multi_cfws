@@ -1,3 +1,5 @@
+![multi_cfws: an R36S showing the multi-boot menu, surrounded by the AmberELEC, ArkOS, dArkOS, knulli, MustardOS, ROCKNIX and BaseOS logos](https://raw.githubusercontent.com/monkeyx-net/multi_cfws/main/docs/banner.png)
+
 multi_cfws builds an SD card that boots several handheld firmwares on the G350 (RK3326),
 RGB30 (RK3566), RG CubeXX (H700) or R36S (RK3326). The [README](https://github.com/monkeyx-net/multi_cfws#readme)
 is the short version.

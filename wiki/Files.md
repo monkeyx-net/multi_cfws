@@ -26,7 +26,8 @@
   installed unchanged on each OS beside the card's `autoinstall.json`
 - `src/autoinstall.json.generated` (not in git): that card's `autoinstall.json` from the last
   run, for using `multiboot-autoinstall` from a PC
-- `docs/banner.png`: the README banner (an R36S drawing with the OS logos; the logos
-  are their projects' own artwork, taken from their images and, for ROCKNIX, its repository)
+- `docs/banner.png`: the README and wiki Home banner (the wiki loads it from `main`): an
+  R36S drawing with the OS logos, which are their projects' own artwork, taken from their
+  images and, for ROCKNIX, its repository
 - `wiki/`: the source of this wiki; `.github/workflows/wiki.yml` publishes it on every push to
   `main`. Edit the pages there: changes made on the website are overwritten
