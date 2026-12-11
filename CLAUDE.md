@@ -1,11 +1,11 @@
 # CLAUDE.md
 
 Builds a multi-boot SD card with 2 to 6 OSes for one device (`--device`; up to one more
-than the device's keys: G350 6, RGB30 4, CubeXX 3, R36S 3). `--os` is
+than the device's keys: G350 6, RGB30 4, CubeXX 3, R36S 4). `--os` is
 required and must name them; there is no "all" default:
 the G350 (RK3326; dArkOS, AmberELEC, ArkOS, knulli, MustardOS, ROCKNIX; the default), the
 RGB30 (RK3566; dArkOS, ArkOS, knulli, ROCKNIX), the RG CubeXX (H700; BaseOS, knulli, MustardOS, ROCKNIX) or the
-R36S (RK3326, original boards; AmberELEC, dArkOS, ROCKNIX; `--panel` required). Everything lives in `src/`: `flash-dualboot.py` (Python 3.8+,
+R36S (RK3326, original boards; AmberELEC, dArkOS, knulli, ROCKNIX; `--panel` required). Everything lives in `src/`: `flash-dualboot.py` (Python 3.8+,
 standard library only), one JSON file per device (`devices/`), the boot command templates
 (`boot/`), its three G350 boot.ini templates, the `multiboot-next` template and the
 `multiboot-autoinstall` script.
@@ -78,8 +78,9 @@ built env (config line `<file> 0x0 0x20000`).
 For the RGB30, do the same with `--device rgb30` for `darkos,knulli,rocknix`,
 `darkos,knulli`, `darkos,rocknix` and `knulli,rocknix` with each default.
 
-For the R36S, `--device r36s --panel "R36S-V21 2024-12-18 2550"` for every 2-3 of
-`amberelec darkos rocknix` with each default (9 plans; the same sfdisk check).
+For the R36S, `--device r36s --panel "R36S-V21 2024-12-18 2550"` for every 2-4 of
+`amberelec darkos knulli rocknix` with each default (28 plans; the same sfdisk check;
+4 OSes on a 128G sparse file).
 
 ArkOS (both devices) and knulli on the G350 add many more combinations (G350: every 2–6 of
 6 OSes, 223 plans over all three devices with each default; RGB30: every 2–4 of 4). Script it: run `--plan` for each combination and default,
@@ -214,6 +215,11 @@ Tested on an R36S (board R36S-V21 2024-12-18 2537, `--panel` 2550): AmberELEC + 
   the `fdt` package; only run by its "Generic EE clone" quirk). Its quirks key on the dtb
   model (`Game Console R36S`); `uboot.hwid_adc` is not passed (unused in its userspace).
   On the G350 the `b` build's kernel did not start from dArkOS's U-Boot.
+- **knulli (R36S, `knulli-rk3326-r36s-*.img`)**: p5/p6 as on the G350 (`knulli.ini.cmd`,
+  `bootm`), with the `--panel` dtb (`panels.for`, copied by `install_panel` in
+  `Knulli.prepare`), not its own "R35S/R36S fix by lxc" `boot/rk3326-rg351mp-linux.dtb`.
+  A 4th OS gets L1 (pin 70, as on the G350; `extra_key_source` fills `@KEY_DTB@` in
+  `keys.ini.extra.cmd`). Both untested on a device.
 - dArkOS R36's initramfs honours `root=` (`scripts/local` `dev_id="$1"`), so
   `root=PARTUUID` as on the G350.
 

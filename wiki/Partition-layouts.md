@@ -161,14 +161,16 @@ flowchart LR
 
 ## R36S
 
-MBR, 3 OSes, default dArkOS (original R36S boards; AmberELEC + dArkOS tested, ROCKNIX not).
+MBR, 4 OSes, default dArkOS (original R36S boards; AmberELEC + dArkOS tested, knulli and
+ROCKNIX not).
 
 ```mermaid
 flowchart LR
     S["<b>U-Boot</b><br/>from dArkOS<br/><br/>boot.ini<br/>on p1"]
-    S -- "no key" --> DRK["<b>dArkOS</b><br/>p5-p7"]
+    S -- "no key" --> DRK["<b>dArkOS</b><br/>p7-p9"]
     S -- "Vol-" --> AMB["<b>AmberELEC</b><br/>p1-p3"]
-    S -- "Vol+" --> RNX["<b>ROCKNIX</b><br/>p8-p10"]
+    S -- "Vol+" --> KNU["<b>knulli</b><br/>p5-p6"]
+    S -- "L1" --> RNX["<b>ROCKNIX</b><br/>p10-p12"]
 ```
 
 | # | OS | Partition | Size |
@@ -177,16 +179,20 @@ flowchart LR
 | **p2** | AmberELEC | **STORAGE** ext4 | 8G |
 | **p3** | AmberELEC | **GAMES** exFAT, roms | rest |
 | p4 | - | extended (holds p5 onwards) | - |
-| p5 | dArkOS | EASYROMS exFAT, roms | rest |
-| p6 | dArkOS | BOOT FAT, `--panel` dtbs | 100M |
-| p7 | dArkOS | ROOTFS btrfs | 12G |
-| p8 | ROCKNIX | ROCKNIX FAT, boot | 2G |
-| p9 | ROCKNIX | STORAGE ext4 | 8G |
-| p10 | ROCKNIX | GAMES exFAT, roms | rest |
+| p5 | knulli | KNULLI FAT, boot + squashfs + `--panel` dtb | 3G |
+| p6 | knulli | SHARE exFAT, `/userdata` (roms) | rest |
+| p7 | dArkOS | EASYROMS exFAT, roms | rest |
+| p8 | dArkOS | BOOT FAT, `--panel` dtbs | 100M |
+| p9 | dArkOS | ROOTFS btrfs | 12G |
+| p10 | ROCKNIX | ROCKNIX FAT, boot | 2G |
+| p11 | ROCKNIX | STORAGE ext4 | 8G |
+| p12 | ROCKNIX | GAMES exFAT, roms | rest |
 
 - The same order as the G350 (`layout_g350`). U-Boot (sectors 64-32767) always comes from
   the dArkOS image and runs `boot.ini` (ROCKNIX's own U-Boot gave black screens). With
   ROCKNIX, its trust image (BL31, sectors 24576-32767) replaces dArkOS's (tested with dArkOS
   and AmberELEC).
-- AmberELEC must be p1-p3. Without AmberELEC, p1 is a 64M `BOOTSEL`.
+- AmberELEC must be p1-p3. Without AmberELEC, p1 is a 64M `BOOTSEL`. knulli must be p5/p6
+  (it finds `/userdata` on the next partition, one digit only).
+- Rest = the free space shared equally (5.8G each on a 64 GB card).
 - AmberELEC and ROCKNIX boot by filesystem UUID, dArkOS by PARTUUID.

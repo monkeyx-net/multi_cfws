@@ -4,6 +4,16 @@ Newest first. Not every version has a git tag; those before V0.6.1 were numbered
 afterwards. Trivial commits (link fixes, formatting, notes only) are left out. Test
 results are as of each commit.
 
+## V0.6.8 (2026-12-11)
+
+- **knulli on the R36S** (`--os` now `amberelec darkos knulli rocknix`, 2-4 per card), from
+  `knulli-rk3326-r36s-*.img`. As on the G350 it is p5/p6 (KNULLI, SHARE) and boots its vendor
+  kernel with `bootm` from dArkOS's U-Boot, with the `--panel` board's dtb (copied onto its
+  boot partition) instead of the "R35S/R36S fix" dtb it ships.
+- **L1** picks the 4th OS on an R36S card (GPIO2_A6, pin 70, the same pin as on the G350).
+- Not tested on a device: knulli on the R36S, the L1 key. G350, RGB30 and CubeXX `--plan`
+  output and that of the existing R36S combinations are unchanged.
+
 ## V0.6.7 (2026-12-10)
 
 - **R36S** (`--device r36s`): dArkOS (dArkOSRE R36), AmberELEC (the RG351MP build) and

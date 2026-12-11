@@ -2,10 +2,13 @@
   "_doc": "R36S (RK3326), original boards only (dArkOS's dtb/r36s/ folders): clones read Vol-/Vol+ through the ADC and soysauce boards use other pins. Same SoC, key pins and partition order as the G350 (layout g350). Image names, src offsets/sizes, dtb names and uuids are tied to specific image releases: re-check them when an image is updated.",
   "name": "R36S",
   "soc": "RK3326",
-  "all_os": ["amberelec", "darkos", "rocknix"],
+  "all_os": ["amberelec", "darkos", "knulli", "rocknix"],
   "_key_pins": "Vol-, Vol+ (GPIO2_A1, GPIO2_A0: 'GPIO BTN-VOLDN'/'GPIO BTN-VOLUP' in the dtb/r36s/ board dtbs), active low",
   "key_pins": [65, 64],
   "key_source": "the GPIO BTN-VOLDN/VOLUP keys of the original R36S dtbs (dArkOS dtb/r36s/)",
+  "_extra_keys": "a 4th OS: L1 = GPIO2_A6 = pin 70 ('GPIO TOP-LEFT' in the dtb/r36s/ dtbs; R1 71 and L2 106 too, as on the G350); read by src/boot/keys.ini.extra.cmd",
+  "extra_key_source": "the dtb/r36s/ dtbs",
+  "extra_keys": [{"name": "L1", "var": "l1", "pins": [70]}],
   "table": "mbr",
   "layout": "g350",
   "uboot_sectors": [64, 32768],
@@ -18,6 +21,7 @@
   "images": {
     "amberelec": "AmberELEC-RG351MP.aarch64-*.img",
     "darkos": "dArkOSRE_R36_*.img",
+    "knulli": "knulli-rk3326-r36s-*.img",
     "rocknix": "ROCKNIX-RK3326.aarch64-*-a.img"
   },
   "_src": "partitions copied from each image, in order: [\"pN\", start, size, what]: partition N of the image; start/size (sectors) are read from the image's partition table when it is present (a difference is shown as NOTE in --plan) and are only the fallback",
@@ -26,15 +30,17 @@
                   ["p2", 4227072, 65536, "ext4 STORAGE 32M, UUID 7ab6cd9f-..."]],
     "darkos": [["p1", 32768, 204800, "FAT BOOT 100M"],
                ["p2", 237568, 15360000, "btrfs ROOTFS 7.3G"]],
+    "knulli": [["p1", 32768, 6291456, "FAT KNULLI 3G; its ext4 p2 is replaced by SHARE"]],
     "rocknix": [["p1", 32768, 4194304, "FAT ROCKNIX 2G, UUID 0112-2230"],
                 ["p2", 4227072, 65536, "ext4 STORAGE 32M, UUID bee0cb78-..."]]
   },
   "_panels": "--panel NAME: a folder of dir/ on the os image's BOOT partition (dArkOS's own dtb selector copies one to its BOOT). dArkOS gets the folder's files as its selector does; the other OSes in 'for' get their dtb (below) from it; p1 gets its *-uboot.dtb.",
-  "panels": {"os": "darkos", "dir": "dtb/r36s", "for": ["darkos", "amberelec"]},
-  "_dtb": "dArkOS's boot.ini name for the board dtb (from --panel); AmberELEC boots with the same file (a copy of its rk3326-rg351mp-linux.dtb.conf names it); ROCKNIX: its extlinux.conf.r36s",
+  "panels": {"os": "darkos", "dir": "dtb/r36s", "for": ["darkos", "amberelec", "knulli"]},
+  "_dtb": "dArkOS's boot.ini name for the board dtb (from --panel); AmberELEC and knulli boot with the same file (AmberELEC: a copy of its rk3326-rg351mp-linux.dtb.conf names it; knulli's own boot/rk3326-rg351mp-linux.dtb is the 'R35S/R36S fix by lxc' dtb, differing in panel timings); ROCKNIX: its extlinux.conf.r36s",
   "dtb": {
     "amberelec": "rk3326-r36s-linux.dtb",
     "darkos": "rk3326-r36s-linux.dtb",
+    "knulli": "rk3326-r36s-linux.dtb",
     "rocknix": "rk3326-gameconsole-r36s.dtb"
   },
   "_uuids": "filesystem UUIDs inside the images (checked after flashing; AmberELEC and ROCKNIX boot by them)",
@@ -47,18 +53,20 @@
   "_os_opts": "per-OS settings for this device's images. ROCKNIX panel_dtb: its dtb with the --panel board's panel written in (what its mipi-panel.dtbo overlay would do; dArkOS's U-Boot cannot apply overlays); without it ROCKNIX drives an ST7703 panel (tested: corrupted squares, then blank)",
   "os_opts": {
     "amberelec": {"extlinux_base": "rk3326-rg351mp-linux.dtb.conf"},
+    "knulli": {"boot_files": ["boot/linux", "boot/uInitrd"]},
     "rocknix": {"panel_dtb": "rk3326-gameconsole-r36s-panel.dtb"}
   },
   "_os_boot_ini": "OSes whose own BOOT partition gets src/boot.ini.<os> (reference only; U-Boot reads p1)",
   "os_boot_ini": ["darkos"],
-  "unique_labels": ["EASYROMS"],
+  "unique_labels": ["KNULLI", "SHARE", "EASYROMS"],
   "_numbers": "roles on the --plan Numbers: line; later groups only when their first role exists",
   "numbers": [
     ["DRK_ROMS", "DRK_BOOT", "DRK_ROOT"],
     ["AMB_BOOT", "AMB_STOR", "AMB_ROMS"],
-    ["RNX_BOOT", "RNX_STOR", "RNX_ROMS"]
+    ["RNX_BOOT", "RNX_STOR", "RNX_ROMS"],
+    ["KNU_BOOT", "KNU_SHARE"]
   ],
   "_untested": "per boot mode: OSes not yet booted on a device that way (--plan warns)",
-  "untested": {"ini": ["rocknix"]},
+  "untested": {"ini": ["knulli", "rocknix"]},
   "_untested_note": "with ROCKNIX on the card, AmberELEC and dArkOS also run on ROCKNIX's BL31: untested"
 }

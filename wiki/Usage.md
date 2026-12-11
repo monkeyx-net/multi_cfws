@@ -18,10 +18,10 @@ sudo IMGDIR=/path/to/images python3 src/flash-dualboot.py --os darkos,mustardos 
 
 - `--device`: `g350` (default), `rgb30`, `cubexx` or `r36s`.
 - `--os` (required): comma list naming 2 or more OSes of that device (up to 6 on the
-  G350, 4 on the RGB30, 3 on the CubeXX and R36S). There is no default: G350
+  G350, 4 on the RGB30 and R36S, 3 on the CubeXX). There is no default: G350
   `amberelec arkos darkos knulli knulli2 mustardos rocknix`, RGB30
   `arkos darkos knulli knulli2 rocknix`, CubeXX `baseos knulli mustardos rocknix`, R36S
-  `amberelec darkos rocknix`. `knulli2` is a
+  `amberelec darkos knulli rocknix`. `knulli2` is a
   [second knulli version](G350#two-knulli-versions-knulli2).
 - `--default`: the OS that boots with no key held. Must be one of `--os`. Default:
   dArkOS if selected, otherwise the first OS listed in `--os`.
@@ -51,7 +51,7 @@ folder).
 | **G350** (`--device g350`, the default)                                                     | `amberelec arkos darkos knulli mustardos rocknix` | **dArkOS G350**, even without `darkos` in `--os`. With `rocknix`: **ROCKNIX** instead |
 | **RGB30** (`--device rgb30`, see [RGB30](RGB30))                                           | `arkos darkos knulli rocknix`                     | **knulli**, even without `knulli` in `--os`                                           |
 | **RG CubeXX** (`--device cubexx`, see [RG CubeXX](RG-CubeXX); ROCKNIX tested on Vol+, BaseOS without a frontend) | `baseos knulli mustardos rocknix`        | **knulli**, even without `knulli` in `--os`                                           |
-| **R36S** (`--device r36s`, see [R36S](R36S); original boards, ROCKNIX untested) | `amberelec darkos rocknix` | **dArkOS R36**, even without `darkos` in `--os` (U-Boot and board dtbs) |
+| **R36S** (`--device r36s`, see [R36S](R36S); original boards, knulli and ROCKNIX untested) | `amberelec darkos knulli rocknix` | **dArkOS R36**, even without `darkos` in `--os` (U-Boot and board dtbs) |
 
 The card's U-Boot is copied from that image. It must be in `img/` even if you don't
 install that OS. The script stops before touching the card if it is missing, and
@@ -92,9 +92,9 @@ then Vol+, and on cards with more OSes the next keys:
 | G350   | 2–6           | L1, R1, then L2      |
 | RGB30  | 2–4           | L1                   |
 | CubeXX | 2–3           | none                 |
-| R36S   | 2–3           | none                 |
+| R36S   | 2–4           | L1                   |
 
-So all 6 G350 images fit on one card, and all 4 RGB30 images. The script prints the
+So all 6 G350 images fit on one card, and all 4 RGB30 or R36S images. The script prints the
 mapping before it asks for confirmation. More OSes need a bigger card: each OS's ROM
 partition must be at least 2G, and the script says how big the card must be if it is too
 small (all 6 on the G350 need about 68G, so a 128G card). **Untested on a device:** the

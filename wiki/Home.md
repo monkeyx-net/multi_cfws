@@ -11,6 +11,6 @@ is the short version.
 - [ArkOS](ArkOS) (G350 and RGB30)
 - [RGB30](RGB30)
 - [RG CubeXX](RG-CubeXX): knulli, MustardOS, ROCKNIX, BaseOS
-- [R36S](R36S): dArkOS, AmberELEC, ROCKNIX; `--panel`
+- [R36S](R36S): dArkOS, AmberELEC, knulli, ROCKNIX; `--panel`
 - [Partition layouts](Partition-layouts) (diagrams)
 - [Files](Files)

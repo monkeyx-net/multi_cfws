@@ -161,6 +161,7 @@ class Device:
     copies: dict = field(default_factory=dict)   # os -> os it is a second copy of ("knulli2": "knulli")
     panels: dict = field(default_factory=dict)   # --panel: board dtb folders in an OS's image (R36S)
     key_source: str = "the gpio-keys node in rk3326-g350-linux.dtb"   # boot.ini comment
+    extra_key_source: str = "rk3326-g350-linux.dtb"   # @KEY_DTB@ in keys.<mode>.extra.cmd
     image_notes: tuple = ()      # (os, text): where an image's partitions differ from the JSON
 
     @property
@@ -1627,7 +1628,9 @@ class Knulli(OS):
         with mounted(c, c.part(f"{self.prefix}_BOOT"), "vfat", "knboot") as boot:
             conf = f"{boot}/knulli-boot.conf"
             need_file(conf)
-            for f in [*c.device.opt(self.key, "boot_files", ()), c.device.dtb.get(self.key)]:
+            if c.panel and self.key in c.device.panels["for"]:
+                install_panel(c, self.key, boot)          # R36S: the board's dtb
+            for f in [*c.device.opt(self.key, "boot_files", ()), c.dtb(self.key)]:
                 if f:
                     need_file(f"{boot}/{f}")
             shutil.copyfile(conf, f"{conf}.orig")
@@ -2247,7 +2250,7 @@ def extra_keys_block(c: Choices) -> str:
     path = f"{BOOT_DIR}/keys.{c.bootmode}.extra.cmd"
     if not os.path.isfile(path):
         die(f"{c.device.name}: more than {len(KEY_NAMES) + 1} OSes need {path}")
-    return read(path)
+    return read(path).replace("@KEY_DTB@", c.device.extra_key_source)
 
 
 def boot_cmd_g350(c: Choices) -> str:
