@@ -54,6 +54,9 @@ flowchart LR
   64M `BOOTSEL`.
 - knulli must be p5/p6 (SHARE = boot + 1, one digit).
 - MustardOS ROMS must be last (its factory reset grows it).
+- Arch R (untested; not in the diagram, as a card takes 6 of the 7) goes after ROCKNIX, before
+  MustardOS: ARCHR FAT (256M), ARCHR_ROOT ext4 (6G), ARCHR_STORAGE ext4 (8G), ARCHR_ROMS exFAT
+  (rest). It boots by label. With it but without ROCKNIX, U-Boot comes from the Arch R image.
 - AmberELEC and ROCKNIX boot by filesystem UUID (both have an ext4 `STORAGE`), the others
   by PARTUUID or label.
 

@@ -12,3 +12,4 @@ __pycache__/
 boot.env.generated
 /backups/
 autoinstall.json.generated
+/src/card128

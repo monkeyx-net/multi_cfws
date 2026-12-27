@@ -7,7 +7,7 @@ power-on to pick the OS.
 
 | Device | OSes (`--os`) | Per card | Image always needed |
 | --- | --- | --- | --- |
-| [G350](https://github.com/monkeyx-net/multi_cfws/wiki/G350) (RK3326) | `amberelec arkos darkos knulli mustardos rocknix` | 2–6 | dArkOS (with `rocknix`: ROCKNIX instead) |
+| [G350](https://github.com/monkeyx-net/multi_cfws/wiki/G350) (RK3326) | `amberelec archr arkos darkos knulli mustardos rocknix` | 2–6 | dArkOS (with `rocknix`: ROCKNIX instead; else with `archr`: Arch R) |
 | [RGB30](https://github.com/monkeyx-net/multi_cfws/wiki/RGB30) (RK3566) | `arkos darkos knulli rocknix` | 2–4 | knulli |
 | [RG CubeXX](https://github.com/monkeyx-net/multi_cfws/wiki/RG-CubeXX) (H700) | `baseos knulli mustardos rocknix` | 2–3 | knulli |
 | [R36S](https://github.com/monkeyx-net/multi_cfws/wiki/R36S) (RK3326, original boards) | `amberelec android archr darkos knulli rocknix` | 2–6 | dArkOS R36 |
@@ -22,8 +22,9 @@ for its board dtbs: name your board with `--panel` (`--plan` lists them).
 `android` on the R36S is [andr36oid](https://github.com/andr36oid) (Android 11), untested on a
 device ([details](https://github.com/monkeyx-net/multi_cfws/wiki/R36S#android-andr36oid)).
 Put its `-apps.zip` in `img/` too: RetroArch and the other emulators are in it.
-`archr` is [Arch R](https://github.com/archr-linux/Arch-R), also untested
-([details](https://github.com/monkeyx-net/multi_cfws/wiki/R36S#arch-r)).
+`archr` is [Arch R](https://github.com/archr-linux/Arch-R), also untested: its `clone` image on the
+[G350](https://github.com/monkeyx-net/multi_cfws/wiki/G350#arch-r-on-the-g350), its `original` one
+on the [R36S](https://github.com/monkeyx-net/multi_cfws/wiki/R36S#arch-r).
 
 ## Quick start
 
@@ -98,6 +99,7 @@ sudo python3 src/flash-dualboot.py --os amberelec,darkos,mustardos --restore bac
 - **G350:** the OSes are tested on cards without ROCKNIX, and dArkOS + AmberELEC + ROCKNIX
   together. With ROCKNIX on the card, ArkOS, knulli and MustardOS are untested, so a
   six-OS card is too.
+- **G350 with Arch R:** untested; without ROCKNIX, so is every OS on the card (Arch R's U-Boot).
 - **RGB30:** dArkOS, knulli and ROCKNIX tested; ArkOS untested.
 - **RG CubeXX:** knulli and MustardOS tested; ROCKNIX tested on Vol+ with default knulli
   (on these cards it must not be updated); BaseOS tested without a frontend.

@@ -2,7 +2,7 @@
   "_doc": "G350 (RK3326). Image names, src offsets/sizes (sfdisk -d <image>), dtb paths and uuids are tied to specific image releases: re-check them when an image is updated.",
   "name": "G350",
   "soc": "RK3326",
-  "all_os": ["amberelec", "arkos", "darkos", "knulli", "knulli2", "mustardos", "rocknix"],
+  "all_os": ["amberelec", "archr", "arkos", "darkos", "knulli", "knulli2", "mustardos", "rocknix"],
   "_copies": "second copies of an OS, to have two versions: same data as the original; image = the next newest file matching the original's pattern (or name one in images)",
   "copies": {"knulli2": "knulli"},
   "_key_pins": "Vol-, Vol+ (GPIO2_A1, GPIO2_A0); handed out in this order, then extra_keys",
@@ -14,14 +14,17 @@
   "table": "mbr",
   "layout": "g350",
   "uboot_sectors": [64, 32768],
-  "_boot": "first matching rule wins. ini: dArkOS's Hardkernel U-Boot 2017.09 runs boot.ini. scr-g350: ROCKNIX's mainline U-Boot runs boot.scr (the Hardkernel U-Boot crashes ROCKNIX's mainline kernel).",
+  "_boot": "first matching rule wins. ini: dArkOS's Hardkernel U-Boot 2017.09 runs boot.ini. scr-g350: ROCKNIX's mainline U-Boot runs boot.scr (the Hardkernel U-Boot crashes ROCKNIX's mainline kernel). Arch R has the same kind of kernel: without ROCKNIX its clone image's own mainline U-Boot runs boot.scr (untested: that rule lists what has not booted from it).",
   "boot": [
     {"if": "rocknix", "bootmode": "scr-g350", "uboot_os": "rocknix"},
+    {"if": "archr", "bootmode": "scr-g350", "uboot_os": "archr",
+     "untested": ["amberelec", "archr", "arkos", "darkos", "knulli", "knulli2", "mustardos"]},
     {"bootmode": "ini", "uboot_os": "darkos"}
   ],
-  "_images": "file names in img/; * matches any text (the newest matching file, by modification time, is used); a plain name pins one file",
+  "_images": "file names in img/; * matches any text (the newest matching file, by modification time, is used); a plain name pins one file. Arch R: the clone build (the original one has no G350 dtb)",
   "images": {
     "amberelec": "AmberELEC-RG351MP.aarch64-*.img",
+    "archr": "ArchR-R36S.aarch64-*-clone.img",
     "arkos": "ArkOS_RG351MP_*.img",
     "darkos": "dArkOS_G350_*.img",
     "knulli": "knulli-rk3326-g350-*.img",
@@ -32,6 +35,9 @@
   "src": {
     "amberelec": [["p1", 32768, 4194304, "FAT AMBRELC 2G, UUID 1910-5621"],
                   ["p2", 4227072, 65536, "ext4 STORAGE 32M, UUID 7ab6cd9f-..."]],
+    "archr": [["p1", 32768, 524288, "FAT ARCHR 256M"],
+              ["p2", 557056, 12582912, "ext4 ARCHR_ROOT 6G"],
+              ["p3", 13139968, 65536, "ext4 STORAGE 32M"]],
     "arkos": [["p1", 32768, 229376, "FAT BOOT 112M"],
               ["p2", 262144, 13721600, "ext4 root 6.5G"]],
     "darkos": [["p1", 32768, 204800, "FAT BOOT 100M"],
@@ -45,6 +51,7 @@
   "_dtb": "from each OS's boot.ini / extlinux.conf (AmberELEC: its extlinux/<dtb>.conf is used). ArkOS's own rk3326-rg351mp-linux.dtb drives the G350 panel wrong (white, then yellow screen; tested): it gets dArkOS's dtb, same 4.4.189 kernel tree.",
   "dtb": {
     "amberelec": "rk3326-rg351mp-linux.dtb",
+    "archr": "dtbs/rk3326-batlexp-g350.dtb",
     "arkos": "rk3326-g350-linux.dtb",
     "darkos": "rk3326-g350-linux.dtb",
     "knulli": "boot/rk3326-batlexp-linux.dtb",
@@ -71,8 +78,9 @@
     ["RNX_BOOT", "RNX_STOR", "RNX_ROMS"],
     ["KNU_BOOT", "KNU_SHARE"],
     ["KNU2_BOOT", "KNU2_SHARE"],
-    ["ARK_BOOT", "ARK_ROOT", "ARK_ROMS"]
+    ["ARK_BOOT", "ARK_ROOT", "ARK_ROMS"],
+    ["ARC_BOOT", "ARC_ROOT", "ARC_STOR", "ARC_ROMS"]
   ],
-  "_untested": "per boot mode: OSes not yet booted on a device that way (--plan warns)",
-  "untested": {"ini": ["knulli2"], "scr-g350": ["arkos", "knulli", "knulli2"]}
+  "_untested": "per boot mode: OSes not yet booted on a device that way (--plan warns); a boot rule can have its own list instead",
+  "untested": {"ini": ["knulli2"], "scr-g350": ["archr", "arkos", "knulli", "knulli2"]}
 }

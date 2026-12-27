@@ -8,7 +8,7 @@
   (`env-h700`: in the CubeXX env, one variable per OS);
   `src/boot/keys.<bootmode>.cmd`: the key reading; `src/boot/rocknix.ini.cmd`: ROCKNIX from
   `boot.ini` (R36S, with dArkOS's U-Boot); `src/boot/android.ini.cmd`: andr36oid (R36S);
-  `src/boot/archr.ini.cmd`, `archr.extlinux.conf` and `archr.mount-storage.sh`: Arch R (R36S), the last
+  `src/boot/archr.ini.cmd`, `archr.extlinux.conf` and `archr.mount-storage.sh`: Arch R (R36S; on the G350 with `archr.scr-g350.cmd`), the last
   one for its initramfs (mounts its STORAGE and ROMs, turns off what would change the card); `src/boot/rocknix.extlinux.conf`: the
   `extlinux.conf.dualboot` written on ROCKNIX's partition (G350, R36S; on the R36S it loads
   `rk3326-gameconsole-r36s-panel.dtb`, ROCKNIX's dtb with the `--panel` board's panel)
@@ -29,6 +29,9 @@
   installed unchanged on each OS beside the card's `autoinstall.json`
 - `src/autoinstall.json.generated` (not in git): that card's `autoinstall.json` from the last
   run, for using `multiboot-autoinstall` from a PC
+- `src/plans.py`: test script: saves the `--plan` output of 266 OS combinations (all devices), to
+  compare before and after a change
+- `src/r36s_sfdisk.py`: test script: checks the layout of every R36S combination with `sfdisk`
 - `docs/banner.png`: the README and wiki Home banner (the wiki loads it from `main`): an
   R36S drawing with the OS logos, which are their projects' own artwork, taken from their
   images and, for ROCKNIX, its repository

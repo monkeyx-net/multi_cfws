@@ -19,10 +19,10 @@ sudo IMGDIR=/path/to/images python3 src/flash-dualboot.py --os darkos,mustardos 
 - `--device`: `g350` (default), `rgb30`, `cubexx` or `r36s`.
 - `--os` (required): comma list naming 2 or more OSes of that device (up to 6 on the
   G350, 4 on the RGB30, 6 on the R36S, 3 on the CubeXX). There is no default: G350
-  `amberelec arkos darkos knulli knulli2 mustardos rocknix`, RGB30
+  `amberelec archr arkos darkos knulli knulli2 mustardos rocknix`, RGB30
   `arkos darkos knulli knulli2 rocknix`, CubeXX `baseos knulli mustardos rocknix`, R36S
   `amberelec android archr darkos knulli rocknix` (`android`: [andr36oid](R36S#android-andr36oid),
-  `archr`: [Arch R](R36S#arch-r)). `knulli2` is a
+  `archr`: Arch R, on the [G350](G350#arch-r-on-the-g350) and [R36S](R36S#arch-r)). `knulli2` is a
   [second knulli version](G350#two-knulli-versions-knulli2).
 - `--default`: the OS that boots with no key held. Must be one of `--os`. Default:
   dArkOS if selected, otherwise the first OS listed in `--os`.
@@ -49,7 +49,7 @@ folder).
 
 | Device                                                                                      | OSes you can pick (`--os`)                        | Image that is **always** needed                                                       |
 | ------------------------------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| **G350** (`--device g350`, the default)                                                     | `amberelec arkos darkos knulli mustardos rocknix` | **dArkOS G350**, even without `darkos` in `--os`. With `rocknix`: **ROCKNIX** instead |
+| **G350** (`--device g350`, the default)                                                     | `amberelec archr arkos darkos knulli mustardos rocknix` (`archr` untested) | **dArkOS G350**, even without `darkos` in `--os`. With `rocknix`: **ROCKNIX** instead; else with `archr`: **Arch R** |
 | **RGB30** (`--device rgb30`, see [RGB30](RGB30))                                           | `arkos darkos knulli rocknix`                     | **knulli**, even without `knulli` in `--os`                                           |
 | **RG CubeXX** (`--device cubexx`, see [RG CubeXX](RG-CubeXX); ROCKNIX tested on Vol+, BaseOS without a frontend) | `baseos knulli mustardos rocknix`        | **knulli**, even without `knulli` in `--os`                                           |
 | **R36S** (`--device r36s`, see [R36S](R36S); original boards, `android` and `archr` untested) | `amberelec android archr darkos knulli rocknix` | **dArkOS R36**, even without `darkos` in `--os` (U-Boot and board dtbs) |

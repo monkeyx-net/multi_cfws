@@ -1,7 +1,7 @@
 Requires: `sfdisk wipefs e2fsprogs btrfs-progs exfatprogs tar dd`, plus
 `dosfstools` (`mkfs.vfat`) when AmberELEC is not selected (`fatlabel` with ArkOS), and `squashfs-tools`
-(`unsquashfs`) with ROCKNIX. BaseOS needs `dosfstools`, and `--frontend spruceos` also `7z`. The RGB30, and the G350 with ROCKNIX, also need
-`uboot-tools` (`mkimage`). ROCKNIX on the CubeXX and the R36S, and Arch R, need `fdtput`/`fdtget`
+(`unsquashfs`) with ROCKNIX. BaseOS needs `dosfstools`, and `--frontend spruceos` also `7z`. The RGB30, and the G350 with ROCKNIX or Arch R, also need
+`uboot-tools` (`mkimage`). ROCKNIX on the CubeXX and the R36S, and Arch R on the R36S, need `fdtput`/`fdtget`
 (`device-tree-compiler`, Arch `dtc`). The script checks for the tools it needs before it
 touches the card. The commands below install everything for every combination,
 plus Python 3.
@@ -32,7 +32,7 @@ sudo pacman -Syu --needed util-linux e2fsprogs btrfs-progs exfatprogs dosfstools
 | `mkfs.vfat`, `fatlabel`                           | `dosfstools`       | `dosfstools`       |
 | `unsquashfs`                                      | `squashfs-tools`   | `squashfs-tools`   |
 | `mkimage`                                         | `u-boot-tools`     | `uboot-tools`      |
-| `fdtput`, `fdtget` (ROCKNIX on CubeXX, R36S; Arch R)      | `device-tree-compiler` | `dtc`          |
+| `fdtput`, `fdtget` (ROCKNIX on CubeXX, R36S; Arch R on R36S) | `device-tree-compiler` | `dtc`          |
 | `partprobe`                                       | `parted`           | `parted`           |
 | `7z` (only `--frontend spruceos`)                 | `7zip` (22.04: `p7zip-full`) | `7zip`   |
 | `udevadm`                                         | `udev`             | `systemd`          |

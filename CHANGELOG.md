@@ -4,6 +4,13 @@ Newest first. Not every version has a git tag; those before V0.6.1 were numbered
 afterwards. Trivial commits (link fixes, formatting, notes only) are left out. Test
 results are as of each commit.
 
+## V0.6.14 (2026-12-27)
+
+- **G350: Arch R (ArcherOS 3.3.1), `--os archr`**, next to any of the others. **Not tested on a
+  device.** Use the `clone` image: the `original` one, for the R36S, has no G350 dtb. Such cards
+  use ROCKNIX's U-Boot with ROCKNIX on the card, else Arch R's own, from which no OS has been
+  started yet. A card still takes up to 6 OSes. Details: wiki, G350.
+
 ## V0.6.13 (2026-12-27)
 
 - **R36S, Android: the bundled apps' ZIP** (`andr36oid-*-apps.zip`, same release as the image) in

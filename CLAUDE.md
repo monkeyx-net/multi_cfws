@@ -3,12 +3,12 @@
 Builds a multi-boot SD card with 2 to 6 OSes for one device (`--device`; up to one more
 than the device's keys: G350 6, RGB30 4, CubeXX 3, R36S 6). `--os` is
 required and must name them; there is no "all" default:
-the G350 (RK3326; dArkOS, AmberELEC, ArkOS, knulli, MustardOS, ROCKNIX; the default), the
+the G350 (RK3326; dArkOS, AmberELEC, Arch R (`archr`), ArkOS, knulli, MustardOS, ROCKNIX; the default), the
 RGB30 (RK3566; dArkOS, ArkOS, knulli, ROCKNIX), the RG CubeXX (H700; BaseOS, knulli, MustardOS, ROCKNIX) or the
 R36S (RK3326, original boards; AmberELEC, andr36oid (`android`), Arch R (`archr`), dArkOS, knulli, ROCKNIX; `--panel` required). Everything lives in `src/`: `flash-dualboot.py` (Python 3.8+,
 standard library only), one JSON file per device (`devices/`), the boot command templates
-(`boot/`), its three G350 boot.ini templates, the `multiboot-next` template and the
-`multiboot-autoinstall` script.
+(`boot/`), its three G350 boot.ini templates, the `multiboot-next` template, the
+`multiboot-autoinstall` script and two test scripts (`plans.py`, `r36s_sfdisk.py`; see Testing).
 
 `flash-dualboot.py` reads top to bottom in the order things happen: settings, choices,
 layout, per-OS code, boot script, plan, flash. Per-device data (images, U-Boot source
@@ -20,7 +20,7 @@ one. A new device needs a JSON file and, as the partition order is code, a layou
 in `LAYOUTS` (`layout_g350` / `layout_rgb30` / `layout_cubexx` / `layout_r36s_gpt`), named by its `layout` field.
 The ROM partition sizes come from a dry run of the layout function (`Layout` with
 `rom_sizes=None`), so it must place the same fixed partitions on both calls. One class per OS
-(`AmberELEC`, `DarkOS`, `ArkOS`, `MustardOS`, `Knulli`, `Rocknix`, `BaseOS`) holds its run steps
+(`AmberELEC`, `DarkOS`, `ArkOS`, `MustardOS`, `Knulli`, `Rocknix`, `BaseOS`, `Android`, `ArchR`) holds its run steps
 (`fix_fs`, `prepare`, `verify`) and `tools`; its U-Boot commands are in
 `src/boot/<os>.<bootmode>.cmd` (`@BOOTX@`/`@ROOT@`/`@ROOT_PU@`/`@DTB@` placeholders) and the
 key-reading blocks in `src/boot/keys.<bootmode>.cmd`. Partition numbers are
@@ -83,12 +83,20 @@ For the R36S, `--device r36s --panel "R36S-V21 2024-12-18 2550"` for every 2-4 o
 4 OSes on a 128G sparse file). With `android` and `archr` too: every 2-6 of the six, on 128G.
 
 ArkOS (both devices) and knulli on the G350 add many more combinations (G350: every 2–6 of
-6 OSes, 223 plans over all three devices with each default; RGB30: every 2–4 of 4). Script it: run `--plan` for each combination and default,
-feed each sfdisk script to `sfdisk` on a sparse file and compare the partitions with the
-listing and the `Numbers:` line.
+6 OSes, 223 plans over all three devices with each default; RGB30: every 2–4 of 4).
 
-Save the `--plan` output of every combination before a change and diff it afterwards:
-only the intended lines may change. G350 changes must not alter the G350 `--plan` output
+Two scripts do this (no root; run from any folder; they write a sparse, gitignored `src/card128`;
+keep `img/` the same between runs, as it changes the output):
+
+- `python3 src/plans.py OUTDIR` saves the `--plan` output of 266 combinations (all four devices,
+  each default). Run it before and after a change and `diff -r` the two folders: only the
+  intended lines may change. It leaves out `android`, `archr` and `knulli2`, and doesn't run `sfdisk`.
+- `python3 src/r36s_sfdisk.py` feeds every R36S combination (2-6 of the six OSes, each default, 186
+  plans) to `sfdisk` on a sparse file and compares the partitions with the listing and the
+  `Numbers:` line. It must end with `bad: [] 0`. The other devices have no such script yet:
+  check their sfdisk scripts the same way when their layout changes.
+
+G350 changes must not alter the G350 `--plan` output
 (apart from the `Device:` and `U-Boot:` lines).
 
 With all three OSes and default dArkOS, the generated boot.ini branches must stay
@@ -108,7 +116,7 @@ Vol- AmberELEC, Vol+ MustardOS.
   pin value, and the volume keys have no pull-up, so `boot.scr` sets the pull-ups
   (`mw.l 0xff140070 0x000f0005`) and reads GPIO2 EXT_PORTA (`0xff260050`, bit 0 Vol+,
   bit 1 Vol-) with `setexpr` (`/` and `%`; a bare `&` breaks hush; `boot/keys.scr-g350.cmd`).
-  Vol+ is checked first. dArkOS, AmberELEC and ROCKNIX are tested with this U-Boot;
+  Vol+ is checked first. dArkOS, AmberELEC and ROCKNIX are tested with ROCKNIX's U-Boot;
   MustardOS is not.
 - **AmberELEC must be p1/p2/p3.** Its initramfs is built into `KERNEL` (can't be
   edited). It mounts mmcblk1p3 as ROMs and powers off if that isn't exFAT/ext4.
@@ -118,7 +126,7 @@ Vol- AmberELEC, Vol+ MustardOS.
 - **Without AmberELEC, p1 is a 64M FAT32 `BOOTSEL`** that only holds boot.ini and logo.bmp.
 - **MBR logical partitions always start at p5**, whatever the number of primaries.
   The order is fixed: knulli (KNULLI, SHARE), dArkOS (EASYROMS, BOOT, ROOTFS), ArkOS
-  (ARKBOOT, root, ARKROMS), ROCKNIX (BOOT, STORAGE, GAMES), Arch R (R36S), then MustardOS (BOOT,
+  (ARKBOOT, root, ARKROMS), ROCKNIX (BOOT, STORAGE, GAMES), Arch R, then MustardOS (BOOT,
   ROOTFS, ROMS).
 - **knulli (G350) must be p5/p6**: `knulli-part` takes the share as boot partition + 1
   and parses one digit only (`check_knulli_parts`). Vendor 4.4 kernel as a uImage
@@ -154,7 +162,7 @@ Vol- AmberELEC, Vol+ MustardOS.
   `0x5a3c9e71` (`DISKID`) plus the partition number in two-digit hex (`c.partuuid(n)`).
   The disk ID is set in the sfdisk script.
 - **Key mapping:** the default OS gets no key. The other OSes, in `Device.all_os` order
-  (amberelec, arkos, darkos, knulli, mustardos, rocknix), get Vol- (pin 65) and then Vol+ (pin 64)
+  (amberelec, archr, arkos, darkos, knulli, mustardos, rocknix), get Vol- (pin 65) and then Vol+ (pin 64)
   (`c.key_os`), then the JSON `extra_keys` (`Device.keys`): L1 (GPIO2_A6, pin 70), R1
   (GPIO2_A7, pin 71), L2 (GPIO3_B2, pin 106, "GPIO TOP-LEFT2" in the dtb; read from GPIO3
   EXT_PORTA `0xff270050` bit 10 in `scr-g350`). `extra_keys` may also hold combinations
@@ -211,7 +219,7 @@ knulli and ROCKNIX boot with picture, controls and sound, L1 works (V0.6.8).
 - **ROCKNIX panel (`os_opts.rocknix.panel_dtb`)**: its R36S dtb drives an ST7703; on the
   V21 board that gave grey corrupted squares, then blank (tested). `panel_description`
   ports ROCKNIX's `importpanel.py` (stdlib, `fdt_parse`; same 167 lines as the original for
-  the V21 dtb) from the `--panel` stock dtb; `rocknix_panel_dtb` writes `compatible =
+  the V21 dtb) from the `--panel` stock dtb; `panel_dtb` writes `compatible =
   "rocknix,generic-dsi"` + `panel_description` into a copy (`fdtput`; same tree as
   `fdtoverlay` with its dtbo), which extlinux.conf.dualboot loads. Tested: picture works.
 - **ROCKNIX (`a` build)** boots with `rocknix.ini.cmd` (sysboot, as its boot.scr,
@@ -290,6 +298,58 @@ Not tested on a device. Facts are from its sources (`projects/ArchR`) and the 3.
   must be numbered right after the root.
 - Checked: 111 plans (every combination and default) against `sfdisk`; `fix_fs`/`prepare` on the
   image's partitions; the hook's stubs in `dash` (its mounts were not run).
+
+## Constraints that are easy to break (G350 with Arch R)
+
+Not tested on a device. Checked on the 3.3.1 (2026-12-19) `clone` image:
+
+- **`clone` image only**: the R36S's `original` one has `extlinux.conf.g350` but no
+  `rk3326-batlexp-g350.dtb`. `KERNEL` (initramfs built in) is the same file in both, so the R36S
+  section's facts about `mount-storage.sh`, labels and `.please_resize_me` hold here too.
+- **Boot rule**: `rocknix` first (its U-Boot), then `archr`: `scr-g350` from Arch R's own U-Boot, which
+  is 2025.10 like ROCKNIX's `b` one, with the same `bootcmd`, load addresses and the commands
+  `boot.scr` uses, but is another build (its idbloader and trust differ too). Nothing has booted from
+  it here: the rule's own `untested` list (`c.untested`) replaces the boot mode's.
+- `archr.scr-g350.cmd` is as its own `boot.scr`. Its dtb has the panel in it: no `panel_dtb`, so no
+  `fdtput`; `uboot.hwid_adc` is not passed (only its `update.sh`, stubbed, reads it).
+- **First G350 try (2026-12-27, `archr,darkos`, Arch R's U-Boot): reported as not booting, cause open.** It is
+  not known whether dArkOS failed too, what the screen showed, or whether the card was written
+  correctly (a later `dd` to it failed with "no space left on device", as when `/dev/mmcblk0` is
+  a plain file and not the card). Next: the same card with ROCKNIX's U-Boot (sectors 64-32767 of
+  its `b` image), no key and Vol-. If that boots, make G350 cards with `archr` always use ROCKNIX's.
+- Checked: 381 plans (every 2-6 of the 8 `--os` names with `archr`, each default, 128GB) against
+  `sfdisk`; `fix_fs` on the image's STORAGE; `prepare` with folders instead of mounts.
+
+## R36S device tests still to do (andr36oid, Arch R)
+
+Neither has run on an R36S. The test board is an R36S-V21 2024-12-18 2537, `--panel
+"R36S-V21 2024-12-18 2550"`. Images: Arch R's `original` one from its
+[v3.3.1](https://github.com/archr-linux/Arch-R/releases/tag/v3.3.1) (not `-clone`), andr36oid's
+image and its `-apps.zip` (left zipped) from [its releases](https://github.com/andr36oid/releases/releases).
+
+1. `--plan`: `Images:` must show full names, not `*`; with `android`, `Apps:` must name the ZIP.
+2. `--os archr,darkos` (MBR, as the cards tested on this board): picture, controls, sound, Wi-Fi, and
+   `/storage/roms` must be the `ARCHR_ROMS` partition.
+3. `--os android,darkos` (GPT, the bigger unknown): both boot; then install `RetroArch.apk` from
+   `andr36oid-apps` in Android's file manager.
+4. On each card, `sudo sfdisk -d` right after building and after each OS's first boot must be
+   identical. If not, stop using the card and find out which OS changed it before building another.
+5. Then larger cards, the R1 and L2 keys, and AmberELEC's sound and volume keys (V0.6.9, V0.6.10).
+
+If something fails (leads to check, not findings):
+
+- **Android card: nothing on screen, dArkOS doesn't start either**: dArkOS's U-Boot may not read
+  `boot.ini` from a GPT card.
+- **Only Android fails**: that U-Boot may lack `unzip` (`android.ini.cmd` falls back to the unpacked
+  `Image`); then the panel's andr36oid profile (`Android:` in `--plan`), marked experimental
+  for V21 boards.
+- **Arch R doesn't start**: without ROCKNIX on the card the BL31 (`Trust:`) is Arch R's own, untested;
+  with ROCKNIX it is ROCKNIX's, tested on this board. Adding `rocknix` separates the two.
+- **Arch R boots without games**: `mount-storage.sh` on its FAT (`src/boot/archr.mount-storage.sh`).
+- **Arch R opens USB recovery**: Vol- was still held; let go once the boot starts.
+
+After a device test, update the status in `README.md`, `CHANGELOG.md`, `wiki/R36S.md`, this file and
+`untested` in `src/devices/r36s.json` (the `android` variant has its own list).
 
 ## Constraints that are easy to break (RGB30)
 
