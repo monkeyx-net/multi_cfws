@@ -10,6 +10,7 @@ share the remaining space, so they grow with the card.
 - [RGB30](#rgb30)
 - [RG CubeXX](#rg-cubexx)
 - [R36S](#r36s)
+- [R36S with Android](#r36s-with-android)
 
 ## G350
 
@@ -196,3 +197,43 @@ flowchart LR
   (it finds `/userdata` on the next partition, one digit only).
 - Rest = the free space shared equally (5.8G each on a 64 GB card).
 - AmberELEC and ROCKNIX boot by filesystem UUID, dArkOS by PARTUUID.
+
+## R36S with Android
+
+GPT, 5 OSes, default dArkOS (128GB card; untested). Numbers are fixed and in another order than
+on the card: this is the order on the card. Without one of the OSes its numbers are unused.
+
+```mermaid
+flowchart LR
+    S["<b>U-Boot</b><br/>from dArkOS<br/><br/>boot.ini<br/>on p1"]
+    S -- "no key" --> DRK["<b>dArkOS</b><br/>p16-p18"]
+    S -- "Vol-" --> AMB["<b>AmberELEC</b><br/>p3, p14, p15"]
+    S -- "Vol+" --> AND["<b>andr36oid</b><br/>p6-p13"]
+    S -- "L1" --> KNU["<b>knulli</b><br/>p4-p5"]
+    S -- "R1" --> RNX["<b>ROCKNIX</b><br/>p19-p21"]
+```
+
+| # | OS | Partition (GPT name if different) | Size |
+|---|---|---|---|
+| **p1** | shared | BOOTSEL FAT, `boot.ini`, `logo.bmp`, `rg351mp-uboot.dtb` | 64M |
+| **p3** | AmberELEC | **GAMES** exFAT, roms (`AMBROMS`) | rest |
+| p14 | AmberELEC | AMBRELC FAT, boot | 2G |
+| p15 | AmberELEC | STORAGE ext4 (`AMBSTORAGE`) | 8G |
+| **p4** | knulli | **KNULLI** FAT, boot | 3G |
+| **p5** | knulli | **SHARE** exFAT, roms | rest |
+| p8 | andr36oid | ANDBOOT FAT, kernel (**`BOOT`**) | 256M |
+| p9 | andr36oid | **`system`** erofs | 2.2G |
+| p10 | andr36oid | **`vendor`** erofs | 160M |
+| p11 | andr36oid | **`metadata`** ext4 | 16M |
+| p12 | andr36oid | **`misc`** raw | 4M |
+| p13 | andr36oid | **`cache`** ext4 | 76M |
+| p6 | andr36oid | **`userdata`**, formatted by Android | 16G |
+| **p7** | andr36oid | ANDROMS exFAT, games (**`EASYROMS`**) | rest |
+| p16 | dArkOS | BOOT FAT (`DRKBOOT`) | 100M |
+| p17 | dArkOS | ROOTFS btrfs (`DRKROOT`) | 12G |
+| p18 | dArkOS | EASYROMS exFAT, roms (`DRKROMS`) | rest |
+| p19 | ROCKNIX | ROCKNIX FAT, boot | 2G |
+| p20 | ROCKNIX | STORAGE ext4 (`RNXSTORAGE`) | 8G |
+| p21 | ROCKNIX | GAMES exFAT, roms (`RNXROMS`) | rest |
+
+- p2 is left out on purpose: andr36oid's repartitioning script stops without it.

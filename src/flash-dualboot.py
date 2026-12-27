@@ -19,6 +19,7 @@ from __future__ import annotations
 import fnmatch
 import glob
 import gzip
+import gzip
 import hashlib
 import http.client
 import io
@@ -62,6 +63,7 @@ BAS_ABOOT_SIZE = 32 * MIB        # CubeXX: BaseOS boot image (unpacked kernel: 1
 RNX_DTB_SIZE = 1 * MIB           # CubeXX: read whole to 0x43000000 (below 0x44000000)
 DRK_BOOT_SIZE = 100 * MIB
 DRK_ROOT_SIZE = 12 * GIB
+AND_DATA_SIZE = 16 * GIB         # andr36oid userdata: the least its own installer gives it
 ARK_ROOT_SIZE = 12 * GIB         # ArkOS's own first boot grows its ext4 to ~11GB
 # MustardOS BOOT/ROOTFS, knulli KNULLI and ROCKNIX's FAT partition keep their image size.
 
@@ -70,6 +72,9 @@ ARK_ROOT_SIZE = 12 * GIB         # ArkOS's own first boot grows its ext4 to ~11G
 # is rewritten), nothing in it uses labels.
 ARK_BOOT_LABEL = "ARKBOOT"
 ARK_ROMS_LABEL = "ARKROMS"
+# The same for andr36oid, which finds its partitions by GPT name, not by label.
+AND_BOOT_LABEL = "ANDBOOT"
+AND_ROMS_LABEL = "ANDROMS"
 
 KEY_NAMES = ("Vol-", "Vol+")     # keys are handed out in this order, then extra_keys
 KEY_VARS = ("volminus", "volplus")
@@ -159,6 +164,7 @@ class Device:
     gpt_entries: int = 0         # GPT entry array length (0: sfdisk's 128, sectors 2-33)
     extra_keys: tuple = ()       # keys after Vol-/Vol+ for more OSes: {name, var, pins}
     copies: dict = field(default_factory=dict)   # os -> os it is a second copy of ("knulli2": "knulli")
+    variants: dict = field(default_factory=dict)   # os -> fields replaced when it is selected
     panels: dict = field(default_factory=dict)   # --panel: board dtb folders in an OS's image (R36S)
     key_source: str = "the gpio-keys node in rk3326-g350-linux.dtb"   # boot.ini comment
     extra_key_source: str = "rk3326-g350-linux.dtb"   # @KEY_DTB@ in keys.<mode>.extra.cmd
@@ -699,6 +705,11 @@ class Choices:
                 die(f"unknown OS '{o}' for {d.key} (choose from: {all_os})")
             if o not in self.user_os:
                 self.user_os.append(o)
+        # An OS that needs another card layout (andr36oid: GPT on the R36S) changes the
+        # device's fields for the whole card.
+        for o, fields in d.variants.items():
+            if self.sel(o):
+                d = self.device = replace(d, **fields)
         for o, orig in d.copies.items():
             if self.sel(o) and not self.sel(orig):
                 die(f"{o} is a second {orig}: add {orig} to --os too")
@@ -718,6 +729,9 @@ class Choices:
         # kernel arguments differ); "" if the folder has none or the image is missing.
         ini = self.panel_file("boot.ini") if self.panel else None
         self.panel_ini = ini.decode("utf-8", "replace").replace("\r", "") if ini else ""
+        if self.panel and self.sel("android") and not self.android_profile:
+            die(f"{osname('android')} has no profile for --panel '{self.panel}' (choose from: "
+                f"{', '.join(d.opt('android', 'profiles', {}))})")
         max_os = len(d.keys) + 1
         if len(self.user_os) < 2:
             die(f"--os needs at least 2 of: {all_os}")
@@ -777,6 +791,17 @@ class Choices:
         return name
 
     @property
+    def android_profile(self) -> str:
+        """andr36oid's profile folder (on its BOOT) for the --panel board; "" if none."""
+        return self.device.opt("android", "profiles", {}).get(self.panel, "")
+
+    @property
+    def amb_p1(self) -> bool:
+        """AmberELEC's FAT partition is p1 and holds the shared boot script (MBR layout);
+        otherwise p1 is a BOOTSEL of its own."""
+        return self.sel("amberelec") and not self.device.gpt
+
+    @property
     def panel_dir(self) -> str:
         """The chosen board's folder on the panels image's BOOT partition."""
         return f"{self.device.panels['dir']}/{self.panel}"
@@ -813,7 +838,7 @@ class Choices:
     def images(self) -> list:
         """Image files the run reads: the U-Boot source first."""
         imgs = [self.uboot_img]
-        order = ("darkos", "amberelec", "arkos", "mustardos", "rocknix", "knulli", "knulli2", "baseos")
+        order = ("darkos", "amberelec", "arkos", "mustardos", "rocknix", "knulli", "knulli2", "baseos", "android")
         imgs += [self.device.images[o] for o in order
                  if self.sel(o) and self.device.images[o] not in imgs]
         # G350 ArkOS boots with dArkOS's G350 dtb, copied from the dArkOS image; --panel
@@ -899,9 +924,13 @@ class Layout:
         num, self.next_num = self.next_num, self.next_num + 1
         self._add(sfd, Part(num, shown, desc, rom), role, size)
 
-    def gpt(self, size, typ, name, desc, role="", rom=False, bootable=False):
-        num, self.next_num = self.next_num, self.next_num + 1
-        sfd = (f'start={self.pos}, size={size}, type={typ}, uuid={self.c.partuuid(num)}, name="{name}"'
+    def gpt(self, size, typ, name, desc, role="", rom=False, bootable=False, num=None):
+        """num: a fixed number (they need not follow the order on the card, and may leave
+        holes); without it the next one."""
+        given = num is not None
+        if not given:
+            num, self.next_num = self.next_num, self.next_num + 1
+        sfd = ((f"p{num} : " if given else "") + f'start={self.pos}, size={size}, type={typ}, uuid={self.c.partuuid(num)}, name="{name}"'
                + (', attrs="LegacyBIOSBootable"' if bootable else ""))
         self._add(sfd, Part(num, hsize(size), desc, rom), role, size)
 
@@ -1012,6 +1041,56 @@ def layout_g350(c: Choices, lay: Layout):
         # partition to 100% (patched out in MustardOS.prepare, but harmless if it runs).
         lay.logical(None, "7", "exFAT ROMS: MustardOS roms (last)", "MUS_ROM", rom=True)
     check_knulli_parts(c, lay)
+
+
+def layout_r36s_gpt(c: Choices, lay: Layout):
+    """GPT, for R36S cards with andr36oid: it finds its partitions by GPT name, except its
+    games partition, which must be p7 (fstab: voldmanaged=sdcard1:7). Every partition has a
+    fixed number, whatever is selected:
+      p2 is never used: andr36oid's first-start script (andr36oid-firstresize.sh), which
+        repartitions the card, stops at once when the card has no p2;
+      p3 is AmberELEC's games partition (its initramfs mounts mmcblk1p3);
+      p4/p5 are knulli's (boot partition + 1, one digit only).
+    No other partition may have a GPT name andr36oid looks up: BOOT, system, vendor,
+    metadata, misc, cache, userdata, EASYROMS, uboot, trust, idbloader, AUTOAPK, LINUX."""
+    src = c.device.src
+
+    def whole(sectors):                          # its system partition is not a whole number of MiB
+        return (sectors + MIB - 1) // MIB * MIB
+
+    def add(num, size, typ, name, desc, role, **kw):
+        lay.gpt(size, typ, name, desc, role, num=num, **kw)
+
+    add(1, BOOTSEL_SIZE, T_DATA, "BOOTSEL", "FAT32 BOOTSEL: shared boot.ini + logo.bmp", "BOOTSEL")
+    if c.sel("amberelec"):
+        add(3, lay.rom_size(), T_DATA, "AMBROMS", "exFAT GAMES: AmberELEC roms", "AMB_ROMS", rom=True)
+        add(14, AMB_BOOT_SIZE, T_DATA, "AMBRELC", "FAT32 AMBRELC: AmberELEC KERNEL/SYSTEM", "AMB_BOOT")
+        add(15, AMB_STOR_SIZE, T_LINUX, "AMBSTORAGE", "ext4 STORAGE: AmberELEC /storage", "AMB_STOR")
+    if c.sel("knulli"):
+        add(4, src["knulli"][0].size, T_DATA, "KNULLI", "FAT KNULLI: knulli boot + squashfs", "KNU_BOOT")
+        add(5, lay.rom_size(), T_DATA, "SHARE", "exFAT SHARE: knulli /userdata (roms)", "KNU_SHARE", rom=True)
+    if c.sel("android"):
+        boot, system, vendor, meta, misc, cache = (whole(s.size) for s in src["android"])
+        add(8, boot, T_DATA, "BOOT", f"FAT {AND_BOOT_LABEL}: andr36oid kernel + ramdisk + dtb", "AND_BOOT")
+        add(9, system, T_LINUX, "system", "erofs: andr36oid system", "AND_SYS")
+        add(10, vendor, T_LINUX, "vendor", "erofs: andr36oid vendor", "AND_VENDOR")
+        add(11, meta, T_LINUX, "metadata", "ext4: andr36oid metadata", "AND_META")
+        add(12, misc, T_LINUX, "misc", "raw: andr36oid misc", "AND_MISC")
+        add(13, cache, T_LINUX, "cache", "ext4: andr36oid cache", "AND_CACHE")
+        add(6, AND_DATA_SIZE, T_LINUX, "userdata", "andr36oid /data (Android formats it)", "AND_DATA")
+        add(7, lay.rom_size(), T_DATA, "EASYROMS", f"exFAT {AND_ROMS_LABEL}: andr36oid games", "AND_ROMS",
+            rom=True)
+    if c.sel("darkos"):
+        add(16, DRK_BOOT_SIZE, T_DATA, "DRKBOOT", "FAT BOOT: dArkOS /boot", "DRK_BOOT")
+        add(17, DRK_ROOT_SIZE, T_LINUX, "DRKROOT", "btrfs ROOTFS: dArkOS root", "DRK_ROOT")
+        add(18, lay.rom_size(), T_DATA, "DRKROMS", "exFAT EASYROMS: dArkOS roms", "DRK_ROMS", rom=True)
+    if c.sel("rocknix"):
+        add(19, src["rocknix"][0].size, T_DATA, "ROCKNIX", "FAT ROCKNIX: ROCKNIX KERNEL/SYSTEM", "RNX_BOOT")
+        add(20, RNX_STOR_SIZE, T_LINUX, "RNXSTORAGE", "ext4 STORAGE: ROCKNIX /storage", "RNX_STOR")
+        add(21, lay.rom_size(), T_DATA, "RNXROMS", "exFAT GAMES: ROCKNIX roms", "RNX_ROMS", rom=True)
+    check_knulli_parts(c, lay)
+    if 2 in lay.numbered() or (c.sel("amberelec") and lay.n["AMB_ROMS"] != 3):
+        die("internal: p2 must stay unused and AmberELEC's roms must be p3")
 
 
 def check_knulli_parts(c: Choices, lay: Layout):
@@ -1184,7 +1263,8 @@ def layout_cubexx(c: Choices, lay: Layout):
 
 # The layout functions by name ("layout" in src/devices/<device>.json). The partition
 # order and the numbers each OS needs are code, not data: see the checks at their ends.
-LAYOUTS = {"g350": layout_g350, "rgb30": layout_rgb30, "cubexx": layout_cubexx}
+LAYOUTS = {"g350": layout_g350, "rgb30": layout_rgb30, "cubexx": layout_cubexx,
+           "r36s-gpt": layout_r36s_gpt}
 
 
 # ============================================================================ 4. per-OS code
@@ -2082,7 +2162,50 @@ class BaseOS(OS):
                     die(f"BaseOS {path} still names another partition")
 
 
-ALL_OSES = [AmberELEC(), DarkOS(), ArkOS(), MustardOS(), Knulli(), Knulli2(), Rocknix(), BaseOS()]
+class Android(OS):
+    """andr36oid (Android 11). Finds its partitions by GPT name. On a card laid out by its
+    own flasher its first start may repartition; layout_r36s_gpt has no p2, which makes that
+    script stop. userdata is left blank: Android formats a blank one (fstab: formattable)."""
+    key, name, prefix = "android", "andr36oid", "AND"
+    copied = ("AND_BOOT", "AND_SYS", "AND_VENDOR", "AND_META", "AND_MISC", "AND_CACHE")
+    roms = ("AND_ROMS", AND_ROMS_LABEL, "andr36oid games")
+    tools = ("fatlabel",)
+
+    def fix_fs(self, c):
+        # dArkOS mounts LABEL=BOOT, which is this partition's label in the image.
+        log(f"andr36oid: label {c.part('AND_BOOT')} {AND_BOOT_LABEL}, blank userdata ({c.part('AND_DATA')})")
+        run(["fatlabel", c.part("AND_BOOT"), AND_BOOT_LABEL])
+        run(["dd", "if=/dev/zero", f"of={c.part('AND_DATA')}", "bs=1M", "count=1", "conv=fsync",
+             "status=none"])
+
+    def prepare(self, c):
+        """The --panel board's dtb, as its flasher picks a profile, and an unpacked kernel."""
+        dtb = c.dtb(self.key)
+        with mounted(c, c.part("AND_BOOT"), "vfat", "andboot") as boot:
+            for f in ("Image.gz", "ramdisk.uimg", f"{c.android_profile}/{dtb}"):
+                need_file(f"{boot}/{f}")
+            log(f"andr36oid: {dtb} from {c.android_profile} (--panel {c.panel})")
+            shutil.copyfile(f"{boot}/{c.android_profile}/{dtb}", f"{boot}/{dtb}")
+            with gzip.open(f"{boot}/Image.gz", "rb") as f:
+                kernel = f.read()
+            if kernel[56:60] != b"ARM\x64":
+                die("andr36oid Image.gz is not an arm64 kernel (image changed?)")
+            with open(f"{boot}/Image", "wb") as f:
+                f.write(kernel)
+
+    def verify(self, c):
+        check_label(c, "AND_BOOT", AND_BOOT_LABEL)
+        check_label(c, "AND_ROMS", AND_ROMS_LABEL)
+        for role in ("AND_SYS", "AND_VENDOR"):
+            if blkid(c.part(role), "TYPE") not in ("erofs", "ext4"):
+                die(f"{c.part(role)}: no andr36oid file system")
+        for role, name in (("AND_BOOT", "BOOT"), ("AND_SYS", "system"), ("AND_DATA", "userdata"),
+                           ("AND_ROMS", "EASYROMS")):
+            if blkid(c.part(role), "PARTLABEL") != name:
+                die(f"{c.part(role)} is not named {name}")
+
+
+ALL_OSES = [AmberELEC(), DarkOS(), ArkOS(), MustardOS(), Knulli(), Knulli2(), Rocknix(), BaseOS(), Android()]
 OS_BY_KEY = {o.key: o for o in ALL_OSES}
 
 
@@ -2100,7 +2223,7 @@ def render(c: Choices, os_key: str) -> str:
     if not os.path.isfile(path):
         die(f"missing {path}")
     return fill(read(path), BOOT=boot, BOOTX=hx(boot), ROOT=root, ROOT2=f"{root:02x}",
-                DTB=c.dtb(os_key))
+                ROOT_PU=c.partuuid(root), DTB=c.dtb(os_key))
 
 
 def panel_boot_ini(c: Choices, boot: int, root: int) -> str:
@@ -2173,6 +2296,7 @@ AUTOINSTALL_HOME = {  # where both go on each OS: (role, fstype, its mount on th
     "knulli": ("KNU_SHARE", "exfat", "/userdata", ""),
     "knulli2": ("KNU2_SHARE", "exfat", "/userdata", ""),
     "rocknix": ("RNX_STOR", "ext4", "/storage", "/bin"),
+    "android": ("AND_ROMS", "exfat", f"{AND_ROMS_LABEL}:", ""),   # its games partition
     "baseos": ("BAS_ROMS", "vfat", "BASEOS:", ""),           # the root of its FAT32 partition
 }
 
@@ -2310,7 +2434,7 @@ def boot_ini_g350(c: Choices) -> str:
     ]
     if c.uboot_os != d.boot[-1]["uboot_os"]:
         lines.append(f"# Run by the U-Boot of the {osname(c.uboot_os)} image (needed for {osname(c.uboot_os)}).")
-    if c.sel("amberelec"):
+    if c.amb_p1:
         lines.append("# AmberELEC updates overwrite this file: restore it from boot.ini.dualboot.")
     return "\n".join(lines) + "\n\n" + extra_keys_block(c) + boot_branches(c)
 
@@ -2454,6 +2578,8 @@ def show_plan(c: Choices):
         print(f"Panel:    {c.panel} ({p['dir']}/ in the {osname(p['os'])} image; its dtbs go to "
               f"{', '.join(osname(o) for o in p['for'] if c.sel(o))}"
               f"{' and ' if any(c.sel(o) for o in p['for']) else ''}p1)")
+    if c.panel and c.sel("android"):
+        print(f"Android:  {c.android_profile}/{c.dtb('android')} (its profile for this panel)")
     used = [o for o in c.device.all_os if c.sel(o)]
     print("Images:   " + "\n          ".join(f"{osname(o)}: {os.path.basename(c.device.images[o])}"
                                           for o in used))
@@ -2483,7 +2609,7 @@ def show_plan(c: Choices):
     for os_key in c.user_os:
         o = OS_BY_KEY[os_key]
         pm, pt = (", ".join(f"p{c.n(r)}:{d}" for r, _, _, d in lst if r in c.lay.n)
-                  for lst in (o.portmaster, o.ports))
+                  or "none" for lst in (o.portmaster, o.ports))
         print(f"          {o.name}: {autoinstall_path(os_key)} (PortMaster: {pm}; ports: {pt})")
     if c.restore:
         have = [o.name for o, _ in restore_archives(c)] if os.path.isdir(c.restore) else []
@@ -3005,7 +3131,7 @@ def preflight(c: Choices):
         die(f"missing {HERE}/{AUTOINSTALL}")
 
     tools = ["sfdisk", "wipefs", "mkfs.exfat", "blkid", "partprobe"]
-    if not c.sel("amberelec") and not c.bootmode.startswith("env-"):
+    if not c.amb_p1 and not c.bootmode.startswith("env-"):
         tools += ["mkfs.vfat"]                     # BOOTSEL (env-*: none)
     if c.scr:
         tools += ["mkimage"]                       # boot.cmd -> boot.scr
@@ -3122,7 +3248,7 @@ def flash(c: Choices, boot_cfg: str):
     # Stale data from an earlier layout can look like a filesystem to libblkid, and
     # mkfs.exfat (exfatprogs >= 1.4) refuses with "Device has existing signatures".
     unmount_dev(dev)
-    bootsel = "BOOTSEL" in lay.n and not c.sel("amberelec")    # a FAT32 BOOTSEL to create
+    bootsel = "BOOTSEL" in lay.n and not c.amb_p1    # a FAT32 BOOTSEL to create
     to_wipe = [c.path(p.num) for p in lay.parts if p.rom]
     if bootsel:
         to_wipe.append(c.part("BOOTSEL"))
@@ -3321,7 +3447,7 @@ def install_boot_config(c: Choices, boot_cfg: str):
         run(["chown", f"{os.environ['SUDO_USER']}:", generated], check=False)
     with mounted(c, c.part("BOOTSEL"), "vfat", "p1") as p1:
         if ini:
-            if c.sel("amberelec"):
+            if c.amb_p1:
                 shutil.copyfile(f"{p1}/boot.ini", f"{p1}/boot.ini.amberelec")
             shutil.copyfile(generated, f"{p1}/boot.ini")
             shutil.copyfile(generated, f"{p1}/boot.ini.dualboot")

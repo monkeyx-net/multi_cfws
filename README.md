@@ -10,7 +10,7 @@ power-on to pick the OS.
 | [G350](https://github.com/monkeyx-net/multi_cfws/wiki/G350) (RK3326) | `amberelec arkos darkos knulli mustardos rocknix` | 2–6 | dArkOS (with `rocknix`: ROCKNIX instead) |
 | [RGB30](https://github.com/monkeyx-net/multi_cfws/wiki/RGB30) (RK3566) | `arkos darkos knulli rocknix` | 2–4 | knulli |
 | [RG CubeXX](https://github.com/monkeyx-net/multi_cfws/wiki/RG-CubeXX) (H700) | `baseos knulli mustardos rocknix` | 2–3 | knulli |
-| [R36S](https://github.com/monkeyx-net/multi_cfws/wiki/R36S) (RK3326, original boards) | `amberelec darkos knulli rocknix` | 2–4 | dArkOS R36 |
+| [R36S](https://github.com/monkeyx-net/multi_cfws/wiki/R36S) (RK3326, original boards) | `amberelec android darkos knulli rocknix` | 2–5 | dArkOS R36 |
 
 On the G350 and RGB30, `knulli2` adds a second knulli version with its own ROMs (untested,
 [details](https://github.com/monkeyx-net/multi_cfws/wiki/G350#two-knulli-versions-knulli2)).
@@ -18,6 +18,9 @@ On the G350 and RGB30, `knulli2` adds a second knulli version with its own ROMs 
 The "always needed" image supplies the card's U-Boot, even if you don't install that OS.
 ArkOS on the G350 also needs the dArkOS image. The R36S always needs the dArkOS R36 image
 for its board dtbs: name your board with `--panel` (`--plan` lists them).
+
+`android` on the R36S is [andr36oid](https://github.com/andr36oid) (Android 11), untested on a
+device ([details](https://github.com/monkeyx-net/multi_cfws/wiki/R36S#android-andr36oid)).
 
 ## Quick start
 
@@ -52,7 +55,7 @@ table, get:
 | G350 | Vol-, Vol+, L1, R1, L2 |
 | RGB30 | Vol-, Vol+, L1 |
 | RG CubeXX | Vol-, Vol+ |
-| R36S | Vol-, Vol+, L1 |
+| R36S | Vol-, Vol+, L1, R1 |
 
 `--plan` prints the mapping for your card.
 
@@ -100,6 +103,7 @@ sudo python3 src/flash-dualboot.py --os amberelec,darkos,mustardos --restore bac
   for the RTL8188EUS). Original R36S
   boards only; clones
   and soysauce boards read their volume keys differently.
+- **R36S with Android (andr36oid):** untested, for every OS on the card (it needs a GPT card).
 - **Untested on a device:** the L1/R1/L2 keys (except L1 on the R36S), `multiboot-next`, `multiboot-autoinstall`, `--pmamber`, `--frontend`, and
   backup/restore on a real card.
 

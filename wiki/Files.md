@@ -2,11 +2,12 @@
 - `src/flash-dualboot.py`: builds the card (see Usage); one class per OS
 - `src/devices/<device>.json`: per-device data: image file names (with `*`), the
   partitions copied from each image (by partition number), dtbs, key pins, filesystem UUIDs, which U-Boot is used
-  (`g350`, `rgb30`, `cubexx`, `r36s`; the R36S reuses the G350 layout and adds `panels` for `--panel`)
+  (`g350`, `rgb30`, `cubexx`, `r36s`; the R36S reuses the G350 layout and adds `panels` for `--panel` and
+  `variants`: the fields that change on cards with an OS, here GPT with `android`)
 - `src/boot/<os>.<bootmode>.cmd`: each OS's U-Boot commands in the shared boot script
   (`env-h700`: in the CubeXX env, one variable per OS);
   `src/boot/keys.<bootmode>.cmd`: the key reading; `src/boot/rocknix.ini.cmd`: ROCKNIX from
-  `boot.ini` (R36S, with dArkOS's U-Boot); `src/boot/rocknix.extlinux.conf`: the
+  `boot.ini` (R36S, with dArkOS's U-Boot); `src/boot/android.ini.cmd`: andr36oid (R36S); `src/boot/rocknix.extlinux.conf`: the
   `extlinux.conf.dualboot` written on ROCKNIX's partition (G350, R36S; on the R36S it loads
   `rk3326-gameconsole-r36s-panel.dtb`, ROCKNIX's dtb with the `--panel` board's panel)
 - `src/boot.ini.generated` (not in git): the shared boot script from the last run,

@@ -4,6 +4,16 @@ Newest first. Not every version has a git tag; those before V0.6.1 were numbered
 afterwards. Trivial commits (link fixes, formatting, notes only) are left out. Test
 results are as of each commit.
 
+## V0.6.11 (2026-12-27)
+
+- **R36S: andr36oid (Android 11), `--os android`.** 2-5 OSes per R36S card now: Android next
+  to any of AmberELEC, dArkOS, knulli and ROCKNIX. A 5th OS boots with R1. Cards with it
+  use a GPT table and another partition order (all five need a 128GB card); cards without it
+  are unchanged. The Android dtb is chosen from `--panel`. **Not tested on a device**, and
+  neither is any R36S OS on a GPT card. Its bundled apps are not installed, and it must not
+  be updated from its own updater. Details: wiki, R36S.
+- `src/boot.ini.darkos` takes the root PARTUUID from the layout (same output on MBR cards).
+
 ## V0.6.10 (2026-12-11)
 
 - **AmberELEC volume keys on the R36S:** they did nothing, because AmberELEC reads them from

@@ -1,11 +1,11 @@
 # CLAUDE.md
 
 Builds a multi-boot SD card with 2 to 6 OSes for one device (`--device`; up to one more
-than the device's keys: G350 6, RGB30 4, CubeXX 3, R36S 4). `--os` is
+than the device's keys: G350 6, RGB30 4, CubeXX 3, R36S 5). `--os` is
 required and must name them; there is no "all" default:
 the G350 (RK3326; dArkOS, AmberELEC, ArkOS, knulli, MustardOS, ROCKNIX; the default), the
 RGB30 (RK3566; dArkOS, ArkOS, knulli, ROCKNIX), the RG CubeXX (H700; BaseOS, knulli, MustardOS, ROCKNIX) or the
-R36S (RK3326, original boards; AmberELEC, dArkOS, knulli, ROCKNIX; `--panel` required). Everything lives in `src/`: `flash-dualboot.py` (Python 3.8+,
+R36S (RK3326, original boards; AmberELEC, andr36oid (`android`), dArkOS, knulli, ROCKNIX; `--panel` required). Everything lives in `src/`: `flash-dualboot.py` (Python 3.8+,
 standard library only), one JSON file per device (`devices/`), the boot command templates
 (`boot/`), its three G350 boot.ini templates, the `multiboot-next` template and the
 `multiboot-autoinstall` script.
@@ -17,7 +17,7 @@ and boot-mode rules, source partitions, dtbs, key pins, UUIDs, per-OS options) i
 are comments. Never test the device name in code (`device.key == ...`): use a device field
 (`table`, `boot`, `os_opts` via `c.device.opt(os, name)`, `os_boot_ini`, `uuids`, ...) or add
 one. A new device needs a JSON file and, as the partition order is code, a layout function
-in `LAYOUTS` (`layout_g350` / `layout_rgb30` / `layout_cubexx`), named by its `layout` field.
+in `LAYOUTS` (`layout_g350` / `layout_rgb30` / `layout_cubexx` / `layout_r36s_gpt`), named by its `layout` field.
 The ROM partition sizes come from a dry run of the layout function (`Layout` with
 `rom_sizes=None`), so it must place the same fixed partitions on both calls. One class per OS
 (`AmberELEC`, `DarkOS`, `ArkOS`, `MustardOS`, `Knulli`, `Rocknix`, `BaseOS`) holds its run steps
@@ -234,6 +234,28 @@ knulli and ROCKNIX boot with picture, controls and sound, L1 works (V0.6.8).
   images ship no other driver for it. A module from another OS's kernel won't load.
 - dArkOS R36's initramfs honours `root=` (`scripts/local` `dev_id="$1"`), so
   `root=PARTUUID` as on the G350.
+
+## Constraints that are easy to break (R36S with andr36oid)
+
+Nothing here is tested on a device, nor is any R36S OS on GPT. Facts are from andr36oid's
+sources (`android_device_gameconsole_common`/`_r36s`) and its 2026-12-24 image.
+
+- **`variants` (device JSON)**: fields replaced when that OS is selected (`Choices`); `android`
+  sets `table` gpt and `layout` r36s-gpt. Cards without it must keep the same `--plan` output.
+- **`layout_r36s_gpt`: fixed numbers, physical order differs, holes allowed** (`Layout.gpt(num=)`,
+  sfdisk `pN : start=`). p2 must stay unused: `andr36oid-firstresize.sh` repartitions the card,
+  and exits at once without a p2 on the disk of `by-name/system`. p3 AmberELEC roms, p4/p5
+  knulli, p7 Android's games (fstab `voldmanaged=sdcard1:7`, `andr36oid-easyroms.sh`).
+- **GPT names Android looks up** (`BOOT system vendor metadata misc cache userdata EASYROMS uboot
+  trust idbloader AUTOAPK LINUX`) must not be used by another OS's partition; labels are
+  separate: dArkOS mounts `LABEL=ROOTFS/BOOT/EASYROMS`, so Android's are `ANDBOOT`/`ANDROMS`.
+  No `uboot`/`trust`/`idbloader` partitions, so its tools find no bootloader to write.
+- userdata is only blanked (first MiB); Android formats it (fstab `formattable`).
+- `android.ini.cmd` follows its `boot.ini-android` without recovery, tweaks and eMMC. dArkOS's
+  U-Boot is 2017.09 as andr36oid's older one; whether it has `unzip` and reads GPT is not
+  checked, hence the unpacked `Image` as a fallback. Keep 0x08400000 (OP-TEE) free.
+- `os_opts.android.profiles`: `--panel` folder -> its profile, by equal `panel-init-sequence`.
+- p1 is `BOOTSEL` even with AmberELEC (`c.amb_p1`): AMB_BOOT is p14.
 
 ## Constraints that are easy to break (RGB30)
 
