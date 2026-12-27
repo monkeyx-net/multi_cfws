@@ -49,7 +49,7 @@ folder).
 
 | Device                                                                                      | OSes you can pick (`--os`)                        | Image that is **always** needed                                                       |
 | ------------------------------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| **G350** (`--device g350`, the default)                                                     | `amberelec archr arkos darkos knulli mustardos rocknix` (`archr` untested) | **dArkOS G350**, even without `darkos` in `--os`. With `rocknix`: **ROCKNIX** instead; else with `archr`: **Arch R** |
+| **G350** (`--device g350`, the default)                                                     | `amberelec archr arkos darkos knulli mustardos rocknix` (`archr` tested with `darkos`) | **dArkOS G350**, even without `darkos` in `--os`. With `rocknix` or `archr`: **ROCKNIX** instead |
 | **RGB30** (`--device rgb30`, see [RGB30](RGB30))                                           | `arkos darkos knulli rocknix`                     | **knulli**, even without `knulli` in `--os`                                           |
 | **RG CubeXX** (`--device cubexx`, see [RG CubeXX](RG-CubeXX); ROCKNIX tested on Vol+, BaseOS without a frontend) | `baseos knulli mustardos rocknix`        | **knulli**, even without `knulli` in `--os`                                           |
 | **R36S** (`--device r36s`, see [R36S](R36S); original boards, `android` and `archr` untested) | `amberelec android archr darkos knulli rocknix` | **dArkOS R36**, even without `darkos` in `--os` (U-Boot and board dtbs) |
@@ -94,6 +94,9 @@ then Vol+, and on cards with more OSes the next keys:
 | RGB30  | 2–4           | L1                   |
 | CubeXX | 2–3           | none                 |
 | R36S   | 2–6           | L1, R1, then L2      |
+
+Arch R never gets Vol-, because it opens a USB mode instead of starting while that is held: it swaps
+keys with the next OS in the order, or gets Vol+ when it is the only one with a key.
 
 So all 6 G350 images fit on one card, all 4 RGB30 images, or all 6 R36S images (128G card). The script prints the
 mapping before it asks for confirmation. More OSes need a bigger card: each OS's ROM

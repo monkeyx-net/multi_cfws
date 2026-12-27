@@ -4,6 +4,15 @@ Newest first. Not every version has a git tag; those before V0.6.1 were numbered
 afterwards. Trivial commits (link fixes, formatting, notes only) are left out. Test
 results are as of each commit.
 
+## V0.6.15 (2026-12-27)
+
+- **Arch R never gets the Vol- key now** (G350 and R36S). While Vol- is held it shows "Exporting storage
+  as USB MSC" instead of starting (tested on a G350). It swaps keys with the next OS, or gets Vol+
+  when it is the only other OS: `--os archr,darkos` is now no key = dArkOS, Vol+ = Arch R. Arch R
+  on Vol+ is not tested on a device yet. Cards without Arch R are unchanged.
+- **G350, Arch R: such cards always use ROCKNIX's U-Boot**, so the ROCKNIX `b` image is needed in `img/`
+  even without `rocknix` in `--os`. Tested on a G350 with `archr,darkos`: both start.
+
 ## V0.6.14 (2026-12-27)
 
 - **G350: Arch R (ArcherOS 3.3.1), `--os archr`**, next to any of the others. **Not tested on a

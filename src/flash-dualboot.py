@@ -766,14 +766,23 @@ class Choices:
             die(f"--default {self.default} is not one of the selected OSes ({' '.join(self.user_os)})")
 
         # Keys: the default OS gets no key; the others, in all_os order, get Vol- then Vol+.
+        # An OS that can't start while Vol- is held (no_volminus) swaps with the next one, or
+        # gets Vol+ when it is the only one with a key.
         self.key_os = [o for o in d.all_os if self.sel(o) and o != self.default]
+        keys = d.keys
+        if OS_BY_KEY[self.key_os[0]].no_volminus:
+            if len(self.key_os) > 1:
+                self.key_os[:2] = self.key_os[1::-1]
+            else:
+                keys = keys[1:]
+        self.key_pairs = list(zip(keys, self.key_os))      # [(Key, OS key)]
 
         # Boot mode (which U-Boot runs, and what it reads from p1), from the device's
         # boot rules (first match wins):
         #   ini       G350: dArkOS's Hardkernel U-Boot 2017.09 runs boot.ini.
         #   scr-g350  G350 with ROCKNIX: ROCKNIX's mainline U-Boot 2025.10 runs boot.scr.
         #             (The Hardkernel U-Boot crashes ROCKNIX's mainline kernel.)
-        #             With Arch R but no ROCKNIX: Arch R's own mainline U-Boot.
+        #             With Arch R the same, even without ROCKNIX on the card.
         #   scr-rgb30 RGB30: knulli's mainline U-Boot runs boot.scr.
         rule = next(r for r in d.boot if "if" not in r or self.sel(r["if"]))
         self.bootmode, self.uboot_os = rule["bootmode"], rule["uboot_os"]
@@ -1326,6 +1335,7 @@ class OS:
     boot_key = ""                # src/boot/<boot_key>.<bootmode>.cmd (default: key)
     copied: tuple = ()
     optional: tuple = ()         # roles in copied that some layouts leave out
+    no_volminus = False          # never give it Vol-: it does not start while that is held
     roms: tuple = ()
     tools: tuple = ()
     boot_ini = ""
@@ -2275,6 +2285,7 @@ class ArchR(OS):
     STORAGE's partition + 1 only for p3/p4, so /mount-storage.sh on its FAT, a hook of that
     initramfs, mounts them and turns off what would change the shared card."""
     key, name, prefix = "archr", "Arch R", "ARC"
+    no_volminus = True     # its initramfs opens the card over USB (recovery) while Vol- is held
     copied = ("ARC_BOOT", "ARC_ROOT", "ARC_STOR")
     roms = ("ARC_ROMS", ARC_ROMS_LABEL, "Arch R roms")
     tools = ("e2fsck", "resize2fs", "debugfs", "e2label")
@@ -2498,7 +2509,7 @@ def install_autoinstall(c: Choices):
 # ============================================================================ 5. boot script
 def boot_title(c: Choices) -> str:
     title = f"{osname(c.default)} (no key)"
-    for key, os_key in zip(c.device.keys, c.key_os):
+    for key, os_key in c.key_pairs:
         title += f" / {osname(os_key)} ({key.name})"
     return title
 
@@ -2507,7 +2518,7 @@ def boot_branches(c: Choices) -> str:
     """if <Vol- held> ... elif <Vol+ held> ... else <default> fi. Key combinations
     (L1+R1) are tested before their single keys."""
     text = ""
-    pairs = sorted(zip(c.device.keys, c.key_os), key=lambda p: -len(p[0].pins))
+    pairs = sorted(c.key_pairs, key=lambda p: -len(p[0].pins))
     for i, (key, os_key) in enumerate(pairs):
         if c.bootmode == "ini":
             cond = " && ".join(f"gpio input {pin}" for pin in key.pins)
@@ -2736,7 +2747,7 @@ def show_plan(c: Choices):
                  else f" with the {osname(c.uboot_os)} U-Boot")
         print(f"WARNING:  not tested on a {c.device.name}{uboot} yet: {', '.join(untested)}.")
     print(f"Keys:     no key = {osname(c.default)}")
-    for key, os_key in zip(c.device.keys, c.key_os):
+    for key, os_key in c.key_pairs:
         pins = f"pin {key.pins[0]}" if len(key.pins) == 1 else "pins " + "+".join(map(str, key.pins))
         print(f"          {key.name} ({pins}) = {osname(os_key)}")
     if c.scr:

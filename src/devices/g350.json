@@ -14,11 +14,10 @@
   "table": "mbr",
   "layout": "g350",
   "uboot_sectors": [64, 32768],
-  "_boot": "first matching rule wins. ini: dArkOS's Hardkernel U-Boot 2017.09 runs boot.ini. scr-g350: ROCKNIX's mainline U-Boot runs boot.scr (the Hardkernel U-Boot crashes ROCKNIX's mainline kernel). Arch R has the same kind of kernel: without ROCKNIX its clone image's own mainline U-Boot runs boot.scr (untested: that rule lists what has not booted from it).",
+  "_boot": "first matching rule wins. ini: dArkOS's Hardkernel U-Boot 2017.09 runs boot.ini. scr-g350: ROCKNIX's mainline U-Boot runs boot.scr (the Hardkernel U-Boot crashes ROCKNIX's mainline kernel). Arch R has the same kind of kernel, so it uses ROCKNIX's U-Boot too, even without ROCKNIX on the card (dArkOS and Arch R's kernel start from it; its own U-Boot never has here).",
   "boot": [
     {"if": "rocknix", "bootmode": "scr-g350", "uboot_os": "rocknix"},
-    {"if": "archr", "bootmode": "scr-g350", "uboot_os": "archr",
-     "untested": ["amberelec", "archr", "arkos", "darkos", "knulli", "knulli2", "mustardos"]},
+    {"if": "archr", "bootmode": "scr-g350", "uboot_os": "rocknix"},
     {"bootmode": "ini", "uboot_os": "darkos"}
   ],
   "_images": "file names in img/; * matches any text (the newest matching file, by modification time, is used); a plain name pins one file. Arch R: the clone build (the original one has no G350 dtb)",

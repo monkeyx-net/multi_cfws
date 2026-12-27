@@ -163,7 +163,7 @@ Vol- AmberELEC, Vol+ MustardOS.
   The disk ID is set in the sfdisk script.
 - **Key mapping:** the default OS gets no key. The other OSes, in `Device.all_os` order
   (amberelec, archr, arkos, darkos, knulli, mustardos, rocknix), get Vol- (pin 65) and then Vol+ (pin 64)
-  (`c.key_os`), then the JSON `extra_keys` (`Device.keys`): L1 (GPIO2_A6, pin 70), R1
+  (`c.key_os`; Arch R never Vol-, see its section), then the JSON `extra_keys` (`Device.keys`): L1 (GPIO2_A6, pin 70), R1
   (GPIO2_A7, pin 71), L2 (GPIO3_B2, pin 106, "GPIO TOP-LEFT2" in the dtb; read from GPIO3
   EXT_PORTA `0xff270050` bit 10 in `scr-g350`). `extra_keys` may also hold combinations
   (several pins, tested before single keys in `boot_branches`). All
@@ -301,22 +301,26 @@ Not tested on a device. Facts are from its sources (`projects/ArchR`) and the 3.
 
 ## Constraints that are easy to break (G350 with Arch R)
 
-Not tested on a device. Checked on the 3.3.1 (2026-12-19) `clone` image:
+Partly tested (see the tries below). Checked on the 3.3.1 (2026-12-19) `clone` image:
 
 - **`clone` image only**: the R36S's `original` one has `extlinux.conf.g350` but no
   `rk3326-batlexp-g350.dtb`. `KERNEL` (initramfs built in) is the same file in both, so the R36S
   section's facts about `mount-storage.sh`, labels and `.please_resize_me` hold here too.
-- **Boot rule**: `rocknix` first (its U-Boot), then `archr`: `scr-g350` from Arch R's own U-Boot, which
-  is 2025.10 like ROCKNIX's `b` one, with the same `bootcmd`, load addresses and the commands
-  `boot.scr` uses, but is another build (its idbloader and trust differ too). Nothing has booted from
-  it here: the rule's own `untested` list (`c.untested`) replaces the boot mode's.
+- **Boot rule**: `rocknix` and `archr` both give `scr-g350` with ROCKNIX's U-Boot, so its `b` image is
+  needed even without `rocknix`. dArkOS boots from it on an `archr,darkos` card and so does
+  Arch R (tested, 1 Nov 2026 build). Never confirmed to boot: Arch R's own U-Boot (see the tries below).
+- **Arch R must never be on Vol-** (`OS.no_volminus`, both devices): its `init` runs `recovery_mode` (Vol-
+  held, evtest key 114) before it mounts anything, so no file on the card can stop it ("Exporting
+  storage as USB MSC", Vol+ reboots; tested). `Choices` swaps it with the next OS in `key_os`, or
+  drops Vol- when it is the only one with a key; use `c.key_pairs`, not `zip(d.keys, c.key_os)`. A
+  10 s wait for Vol-'s release in `boot.scr` did not help on the device (why is not known).
 - `archr.scr-g350.cmd` is as its own `boot.scr`. Its dtb has the panel in it: no `panel_dtb`, so no
   `fdtput`; `uboot.hwid_adc` is not passed (only its `update.sh`, stubbed, reads it).
-- **First G350 try (2026-12-27, `archr,darkos`, Arch R's U-Boot): reported as not booting, cause open.** It is
-  not known whether dArkOS failed too, what the screen showed, or whether the card was written
-  correctly (a later `dd` to it failed with "no space left on device", as when `/dev/mmcblk0` is
-  a plain file and not the card). Next: the same card with ROCKNIX's U-Boot (sectors 64-32767 of
-  its `b` image), no key and Vol-. If that boots, make G350 cards with `archr` always use ROCKNIX's.
+- **G350 tries (2026-12-27, `archr,darkos`)**: with Arch R's U-Boot, then ROCKNIX's, on a 233GB card: no boot.
+  The same ROCKNIX U-Boot image on a 128GB card: dArkOS works; Arch R on Vol- reached USB recovery, and
+  with no key it starts (dArkOS then on Vol-, also works). So the 233GB card is the suspect, and the
+  first try says nothing about Arch R's U-Boot. Still to test: Arch R on Vol+, controls, sound, Wi-Fi,
+  and `/storage/roms` on `ARCHR_ROMS`.
 - Checked: 381 plans (every 2-6 of the 8 `--os` names with `archr`, each default, 128GB) against
   `sfdisk`; `fix_fs` on the image's STORAGE; `prepare` with folders instead of mounts.
 
@@ -346,7 +350,7 @@ If something fails (leads to check, not findings):
 - **Arch R doesn't start**: without ROCKNIX on the card the BL31 (`Trust:`) is Arch R's own, untested;
   with ROCKNIX it is ROCKNIX's, tested on this board. Adding `rocknix` separates the two.
 - **Arch R boots without games**: `mount-storage.sh` on its FAT (`src/boot/archr.mount-storage.sh`).
-- **Arch R opens USB recovery**: Vol- was still held; let go once the boot starts.
+- **Arch R opens USB recovery**: its `init` sees Vol- held, although Arch R is never on that key.
 
 After a device test, update the status in `README.md`, `CHANGELOG.md`, `wiki/R36S.md`, this file and
 `untested` in `src/devices/r36s.json` (the `android` variant has its own list).

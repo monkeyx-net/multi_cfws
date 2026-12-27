@@ -7,7 +7,7 @@ power-on to pick the OS.
 
 | Device | OSes (`--os`) | Per card | Image always needed |
 | --- | --- | --- | --- |
-| [G350](https://github.com/monkeyx-net/multi_cfws/wiki/G350) (RK3326) | `amberelec archr arkos darkos knulli mustardos rocknix` | 2–6 | dArkOS (with `rocknix`: ROCKNIX instead; else with `archr`: Arch R) |
+| [G350](https://github.com/monkeyx-net/multi_cfws/wiki/G350) (RK3326) | `amberelec archr arkos darkos knulli mustardos rocknix` | 2–6 | dArkOS (with `rocknix` or `archr`: ROCKNIX instead) |
 | [RGB30](https://github.com/monkeyx-net/multi_cfws/wiki/RGB30) (RK3566) | `arkos darkos knulli rocknix` | 2–4 | knulli |
 | [RG CubeXX](https://github.com/monkeyx-net/multi_cfws/wiki/RG-CubeXX) (H700) | `baseos knulli mustardos rocknix` | 2–3 | knulli |
 | [R36S](https://github.com/monkeyx-net/multi_cfws/wiki/R36S) (RK3326, original boards) | `amberelec android archr darkos knulli rocknix` | 2–6 | dArkOS R36 |
@@ -61,6 +61,9 @@ table, get:
 | RG CubeXX | Vol-, Vol+ |
 | R36S | Vol-, Vol+, L1, R1, L2 |
 
+Arch R never gets Vol- (it opens a USB mode while that is held): it swaps with the next OS, or gets
+Vol+ when it is the only one with a key.
+
 `--plan` prints the mapping for your card.
 
 ## PortMaster on AmberELEC
@@ -99,7 +102,7 @@ sudo python3 src/flash-dualboot.py --os amberelec,darkos,mustardos --restore bac
 - **G350:** the OSes are tested on cards without ROCKNIX, and dArkOS + AmberELEC + ROCKNIX
   together. With ROCKNIX on the card, ArkOS, knulli and MustardOS are untested, so a
   six-OS card is too.
-- **G350 with Arch R:** untested; without ROCKNIX, so is every OS on the card (Arch R's U-Boot).
+- **G350 with Arch R:** `archr,darkos` tested, both start (Arch R with no key; on Vol+ untested).
 - **RGB30:** dArkOS, knulli and ROCKNIX tested; ArkOS untested.
 - **RG CubeXX:** knulli and MustardOS tested; ROCKNIX tested on Vol+ with default knulli
   (on these cards it must not be updated); BaseOS tested without a frontend.
