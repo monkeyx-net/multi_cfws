@@ -250,6 +250,10 @@ sources (`android_device_gameconsole_common`/`_r36s`) and its 2026-12-24 image.
   trust idbloader AUTOAPK LINUX`) must not be used by another OS's partition; labels are
   separate: dArkOS mounts `LABEL=ROOTFS/BOOT/EASYROMS`, so Android's are `ANDBOOT`/`ANDROMS`.
   No `uboot`/`trust`/`idbloader` partitions, so its tools find no bootloader to write.
+- Checked without a device: all 47 R36S plans with `android` (every combination and default, 128GB
+  sparse file) against `sfdisk` and `sgdisk -v`; and `andr36oid-firstresize.sh` from its source
+  run in a mock device tree: without a p2 it exits 0 and runs no command (with one, it refuses
+  the layout). Repeat both when the layout or the andr36oid image changes.
 - userdata is only blanked (first MiB); Android formats it (fstab `formattable`).
 - `android.ini.cmd` follows its `boot.ini-android` without recovery, tweaks and eMMC. dArkOS's
   U-Boot is 2017.09 as andr36oid's older one; whether it has `unzip` and reads GPT is not
