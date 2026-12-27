@@ -258,6 +258,12 @@ sources (`android_device_gameconsole_common`/`_r36s`) and its 2026-12-24 image.
 - `android.ini.cmd` follows its `boot.ini-android` without recovery, tweaks and eMMC. dArkOS's
   U-Boot is 2017.09 as andr36oid's older one; whether it has `unzip` and reads GPT is not
   checked, hence the unpacked `Image` as a fallback. Keep 0x08400000 (OP-TEE) free.
+- **Apps ZIP (`os_opts.android.apps`)**: optional, matched to the image by release name
+  (`android_apps_zip`), checked in `preflight`, top-level `.apk` files copied to `AND_APPS_DIR` on
+  ANDROMS for installing by hand. Its own installer (`gcsetup`, `SetupAppsActivity`) reads
+  `/mnt/andr36oid-apps`, which `andr36oid-firstresize.sh` mounts from p13 `AUTOAPK`; without a p2 it
+  exits before that. Don't add an `AUTOAPK` partition without solving the mount. Checked with the
+  real ZIP (29 files), not on a device.
 - `os_opts.android.profiles`: `--panel` folder -> its profile, by equal `panel-init-sequence`.
 - p1 is `BOOTSEL` even with AmberELEC (`c.amb_p1`): AMB_BOOT is p14.
 

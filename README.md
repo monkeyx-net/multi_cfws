@@ -21,6 +21,7 @@ for its board dtbs: name your board with `--panel` (`--plan` lists them).
 
 `android` on the R36S is [andr36oid](https://github.com/andr36oid) (Android 11), untested on a
 device ([details](https://github.com/monkeyx-net/multi_cfws/wiki/R36S#android-andr36oid)).
+Put its `-apps.zip` in `img/` too: RetroArch and the other emulators are in it.
 `archr` is [Arch R](https://github.com/archr-linux/Arch-R), also untested
 ([details](https://github.com/monkeyx-net/multi_cfws/wiki/R36S#arch-r)).
 

@@ -78,8 +78,8 @@
   "os_opts": {
     "amberelec": {"extlinux_base": "rk3326-rg351mp-linux.dtb.conf", "model": "Anbernic RG351MP",
                   "rename_nodes": {"/odroidgo3-keys": "rg351-keys"}},
-    "_android": "profiles: --panel folder (dArkOS's dtb/r36s/) -> andr36oid's profile folder with the same panel init sequence (compared for dArkOSRE's dtbs and the 2026-12-24 image); 2551/2552 have their own (USB power pin)",
-    "android": {"profiles": {
+    "_android": "profiles: --panel folder (dArkOS's dtb/r36s/) -> andr36oid's profile folder with the same panel init sequence (compared for dArkOSRE's dtbs and the 2026-12-24 image); 2551/2552 have their own (USB power pin). apps: the release's bundled apps (RetroArch is one), optional, copied to its games partition",
+    "android": {"apps": "andr36oid-*-apps.zip", "profiles": {
       "R35S-V11 2022-08-18": "Panels/Panel0",
       "R36S-V12 2023-08-18 Panel 0": "Panels/Panel0",
       "R36S-V12 2023-08-18 Panel 4": "Panels/Panel4",

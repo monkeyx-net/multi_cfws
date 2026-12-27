@@ -76,6 +76,7 @@ ARK_ROMS_LABEL = "ARKROMS"
 # The same for andr36oid, which finds its partitions by GPT name, not by label.
 AND_BOOT_LABEL = "ANDBOOT"
 AND_ROMS_LABEL = "ANDROMS"
+AND_APPS_DIR = "andr36oid-apps"  # folder on ANDROMS for the bundled .apk files
 # Arch R mounts by label, and AmberELEC's and ROCKNIX's ext4 are labelled STORAGE too.
 ARC_STOR_LABEL = "ARCHR_STORAGE"
 ARC_ROMS_LABEL = "ARCHR_ROMS"    # the label its initramfs and tools expect
@@ -204,6 +205,22 @@ def resolve_image(imgdir: str, name: str, nth: int = 0) -> str:
     found = [f for f in glob.glob(path) if os.path.isfile(f)]
     found.sort(key=lambda f: (os.path.getmtime(f), f), reverse=True)
     return found[nth if nth < len(found) else 0] if found else path
+
+
+def android_apps_zip(imgdir: str, pattern: str, image: str) -> tuple:
+    """(path, note) of andr36oid's bundled apps ZIP of the image's release, "" without one.
+    Two names exist: <image name>-apps.zip, or without the image's kernel suffix."""
+    if not pattern:
+        return "", ""
+    stem = re.sub(r"\.img$", "", os.path.basename(image))
+    found = sorted((f for f in glob.glob(f"{imgdir}/{pattern}") if os.path.isfile(f)), key=len)
+    for f in reversed(found):
+        name = os.path.basename(f)[:-len("-apps.zip")]
+        if stem == name or stem.startswith(name + "-"):
+            return f, ""
+    if found:
+        return "", f"{os.path.basename(found[0])} is not from this andr36oid image's release"
+    return "", "no apps ZIP in the image folder: RetroArch and the other bundled apps are missing"
 
 
 def image_partitions(path: str) -> dict:
@@ -2169,6 +2186,29 @@ class BaseOS(OS):
                     die(f"BaseOS {path} still names another partition")
 
 
+def android_apps(c) -> tuple:
+    return android_apps_zip(IMGDIR, c.device.opt("android", "apps"), c.device.images["android"])
+
+
+def android_apks(path: str) -> list:
+    """The .apk entries at the top of the apps ZIP, after checking the whole file."""
+    name = os.path.basename(path)
+    try:
+        with zipfile.ZipFile(path) as z:
+            apks = [i for i in z.infolist() if re.fullmatch(r"[\w+-][\w.+ -]*\.apk", i.filename, re.ASCII)
+                    and stat.S_IFMT(i.external_attr >> 16) in (0, stat.S_IFREG)]
+            size = sum(i.file_size for i in apks)
+            if size > 2 * GIB * S * 9 // 10:     # fits on the smallest games partition
+                die(f"{name} is too large unpacked ({size >> 20}M of .apk files)")
+            if z.testzip():
+                die(f"{name} is damaged: download it again")
+    except (zipfile.BadZipFile, zlib.error, EOFError, NotImplementedError, RuntimeError) as e:
+        die(f"{name}: {e}")
+    if "RetroArch.apk" not in {i.filename for i in apks}:
+        die(f"{name}: no RetroArch.apk (has its layout changed?)")
+    return apks
+
+
 class Android(OS):
     """andr36oid (Android 11). Finds its partitions by GPT name. On a card laid out by its
     own flasher its first start may repartition; layout_r36s_gpt has no p2, which makes that
@@ -2199,6 +2239,20 @@ class Android(OS):
                 die("andr36oid Image.gz is not an arm64 kernel (image changed?)")
             with open(f"{boot}/Image", "wb") as f:
                 f.write(kernel)
+        # Its own installer needs an AUTOAPK partition that firstresize mounts, and that
+        # script stops on this card (no p2), so the .apk files are left to install by hand.
+        apps, why = android_apps(c)
+        if not apps:
+            log(f"andr36oid apps: not copied ({why})")
+            return
+        log(f"andr36oid: .apk files of {os.path.basename(apps)} -> {AND_APPS_DIR}/ on ANDROMS")
+        apks = android_apks(apps)
+        with mounted(c, c.part("AND_ROMS"), "exfat", "androms") as roms, zipfile.ZipFile(apps) as z:
+            os.makedirs(f"{roms}/{AND_APPS_DIR}", exist_ok=True)
+            for i in apks:
+                with z.open(i) as src, open(f"{roms}/{AND_APPS_DIR}/{i.filename}", "wb") as dst:
+                    shutil.copyfileobj(src, dst, 1 << 20)
+        print(f"{len(apks)} .apk files")
 
     def verify(self, c):
         check_label(c, "AND_BOOT", AND_BOOT_LABEL)
@@ -2650,6 +2704,10 @@ def show_plan(c: Choices):
               f"{' and ' if any(c.sel(o) for o in p['for']) else ''}p1)")
     if c.panel and c.sel("android"):
         print(f"Android:  {c.android_profile}/{c.dtb('android')} (its profile for this panel)")
+    if c.sel("android"):
+        apps, why = android_apps(c)
+        print("Apps:     " + (f"{os.path.basename(apps)}: its .apk files go to {AND_APPS_DIR}/ on p{c.n('AND_ROMS')}, "
+                               "to install by hand in Android" if apps else f"not copied ({why})"))
     used = [o for o in c.device.all_os if c.sel(o)]
     print("Images:   " + "\n          ".join(f"{osname(o)}: {os.path.basename(c.device.images[o])}"
                                           for o in used))
@@ -3240,6 +3298,9 @@ def preflight(c: Choices):
     if not 32 * 1000**3 <= size < 2 * 1024**4:
         die(f"{c.dev} is {size} bytes, expected an SD card of 32GB to 2TiB")
     c.total = int(output(["blockdev", "--getsz", c.dev]))
+    if c.sel("android") and android_apps(c)[0]:
+        log("Checking andr36oid's apps ZIP")
+        android_apks(android_apps(c)[0])
     if c.pmamber:                                  # last: the other checks need no network
         c.portmaster = download_portmaster()
     if c.frontend:

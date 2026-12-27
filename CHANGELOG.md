@@ -4,6 +4,13 @@ Newest first. Not every version has a git tag; those before V0.6.1 were numbered
 afterwards. Trivial commits (link fixes, formatting, notes only) are left out. Test
 results are as of each commit.
 
+## V0.6.13 (2026-12-27)
+
+- **R36S, Android: the bundled apps' ZIP** (`andr36oid-*-apps.zip`, same release as the image) in
+  `img/` is used now: its `.apk` files go to `andr36oid-apps/` on `ANDROMS`, to install by hand
+  in Android. Without the ZIP there is no RetroArch or any other emulator, which the docs did not
+  say. `--plan` shows it (`Apps:`). Tested with the real ZIP, not on a device.
+
 ## V0.6.12 (2026-12-27)
 
 - **R36S: Arch R (ArcherOS 3.3.1), `--os archr`**, next to any of the others, Android
