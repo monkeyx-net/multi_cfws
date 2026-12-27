@@ -40,7 +40,7 @@ on every OS (`--plan` prints the list too):
 | OS                       | Path                                                                                  |
 | ------------------------ | ------------------------------------------------------------------------------------- |
 | ArkOS, dArkOS, MustardOS | `/usr/local/bin/multiboot-autoinstall`                                                |
-| AmberELEC, ROCKNIX       | `/storage/bin/multiboot-autoinstall`                                                  |
+| AmberELEC, ROCKNIX, Arch R | `/storage/bin/multiboot-autoinstall`                                                  |
 | knulli, knulli2          | `/userdata/multiboot-autoinstall` (exFAT: run it with `sh` or `bash`)                 |
 | BaseOS                   | root of its `BASEOS` partition (FAT32: run it with `sh`)                              |
 
@@ -79,6 +79,7 @@ PortMaster's own installer and launcher:
 | knulli2   | `SHARE2` (`/userdata`)             | `system/.local/share/PortMaster`                                |
 | MustardOS | `ROMS` (`/mnt/mmc`)                | `MUOS/PortMaster`                                               |
 | ROCKNIX   | `GAMES`, then `STORAGE`            | `roms/ports/PortMaster` or `ports/PortMaster`, then `games-internal/roms/ports/PortMaster` or `roms/ports/PortMaster` |
+| Arch R    | `ARCHR_ROMS`                       | `ports/PortMaster` (untested) |
 | BaseOS    | `BASEOS`                           | `Persistent/portmaster` (spruceOS) or `Apps/PortMaster`         |
 
 A folder reached through a symlink is skipped, because the link points into the other OS's
@@ -97,6 +98,7 @@ The ports folder (for `-p`), the same way:
 | knulli2   | `SHARE2` (`/userdata`)             | `roms/ports`                                                    |
 | MustardOS | `ROMS` (`/mnt/mmc`)                | `ports`                                                         |
 | ROCKNIX   | `GAMES`, then `STORAGE`            | `roms/ports` or `ports`, then `games-internal/roms/ports` or `roms/ports` |
+| Arch R    | `ARCHR_ROMS`                       | `ports` (untested) |
 | BaseOS    | `BASEOS`                           | `Roms/ports` (spruceOS) or `Data/ports`                         |
 
 ## `autoinstall.json`

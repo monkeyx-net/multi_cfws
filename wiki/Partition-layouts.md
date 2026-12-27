@@ -197,6 +197,8 @@ flowchart LR
   (it finds `/userdata` on the next partition, one digit only).
 - Rest = the free space shared equally (5.8G each on a 64 GB card).
 - AmberELEC and ROCKNIX boot by filesystem UUID, dArkOS by PARTUUID.
+- Arch R (untested) goes last: with all of the above p13 ARCHR FAT (256M), p14 ARCHR_ROOT ext4
+  (6G), p15 ARCHR_STORAGE ext4 (8G), p16 ARCHR_ROMS exFAT (rest). It boots by label.
 
 ## R36S with Android
 
@@ -235,5 +237,14 @@ flowchart LR
 | p19 | ROCKNIX | ROCKNIX FAT, boot | 2G |
 | p20 | ROCKNIX | STORAGE ext4 (`RNXSTORAGE`) | 8G |
 | p21 | ROCKNIX | GAMES exFAT, roms (`RNXROMS`) | rest |
+
+With Arch R (6 OSes; its key follows the order in [R36S](R36S#keys)) also:
+
+| # | OS | Partition (GPT name if different) | Size |
+|---|---|---|---|
+| p22 | Arch R | ARCHR FAT, boot | 256M |
+| p23 | Arch R | ARCHR_ROOT ext4 (`ARCHRROOT`) | 6G |
+| p24 | Arch R | ARCHR_STORAGE ext4 (`ARCHRSTORAGE`) | 8G |
+| p25 | Arch R | ARCHR_ROMS exFAT, roms (`ARCHRROMS`) | rest |
 
 - p2 is left out on purpose: andr36oid's repartitioning script stops without it.

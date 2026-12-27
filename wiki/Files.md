@@ -7,7 +7,9 @@
 - `src/boot/<os>.<bootmode>.cmd`: each OS's U-Boot commands in the shared boot script
   (`env-h700`: in the CubeXX env, one variable per OS);
   `src/boot/keys.<bootmode>.cmd`: the key reading; `src/boot/rocknix.ini.cmd`: ROCKNIX from
-  `boot.ini` (R36S, with dArkOS's U-Boot); `src/boot/android.ini.cmd`: andr36oid (R36S); `src/boot/rocknix.extlinux.conf`: the
+  `boot.ini` (R36S, with dArkOS's U-Boot); `src/boot/android.ini.cmd`: andr36oid (R36S);
+  `src/boot/archr.ini.cmd`, `archr.extlinux.conf` and `archr.mount-storage.sh`: Arch R (R36S), the last
+  one for its initramfs (mounts its STORAGE and ROMs, turns off what would change the card); `src/boot/rocknix.extlinux.conf`: the
   `extlinux.conf.dualboot` written on ROCKNIX's partition (G350, R36S; on the R36S it loads
   `rk3326-gameconsole-r36s-panel.dtb`, ROCKNIX's dtb with the `--panel` board's panel)
 - `src/boot.ini.generated` (not in git): the shared boot script from the last run,

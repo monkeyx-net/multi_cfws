@@ -2,13 +2,14 @@
   "_doc": "R36S (RK3326), original boards only (dArkOS's dtb/r36s/ folders): clones read Vol-/Vol+ through the ADC and soysauce boards use other pins. Same SoC, key pins and partition order as the G350 (layout g350). Image names, src offsets/sizes, dtb names and uuids are tied to specific image releases: re-check them when an image is updated.",
   "name": "R36S",
   "soc": "RK3326",
-  "all_os": ["amberelec", "android", "darkos", "knulli", "rocknix"],
+  "all_os": ["amberelec", "android", "archr", "darkos", "knulli", "rocknix"],
   "_key_pins": "Vol-, Vol+ (GPIO2_A1, GPIO2_A0: 'GPIO BTN-VOLDN'/'GPIO BTN-VOLUP' in the dtb/r36s/ board dtbs), active low",
   "key_pins": [65, 64],
   "key_source": "the GPIO BTN-VOLDN/VOLUP keys of the original R36S dtbs (dArkOS dtb/r36s/)",
-  "_extra_keys": "a 4th OS: L1 = GPIO2_A6 = pin 70, a 5th: R1 = GPIO2_A7 = pin 71 ('GPIO TOP-LEFT' in the dtb/r36s/ dtbs; L2 106 too, as on the G350); read by src/boot/keys.ini.extra.cmd",
+  "_extra_keys": "a 4th OS: L1 = GPIO2_A6 = pin 70, a 5th: R1 = GPIO2_A7 = pin 71, a 6th: L2 = GPIO3_B2 = pin 106 (the dtb/r36s/ dtbs; as on the G350); read by src/boot/keys.ini.extra.cmd",
   "extra_key_source": "the dtb/r36s/ dtbs",
-  "extra_keys": [{"name": "L1", "var": "l1", "pins": [70]}, {"name": "R1", "var": "r1", "pins": [71]}],
+  "extra_keys": [{"name": "L1", "var": "l1", "pins": [70]}, {"name": "R1", "var": "r1", "pins": [71]},
+                 {"name": "L2", "var": "l2", "pins": [106]}],
   "table": "mbr",
   "layout": "g350",
   "_variants": "fields replaced on cards with that OS. android (andr36oid) needs GPT: it finds its partitions by GPT name. BOOT is a label dArkOS mounts, so it must be there once. Nothing has booted from a GPT card yet.",
@@ -17,19 +18,21 @@
       "table": "gpt",
       "layout": "r36s-gpt",
       "unique_labels": ["KNULLI", "SHARE", "EASYROMS", "BOOT", "ROOTFS"],
-      "untested": {"ini": ["amberelec", "android", "darkos", "knulli", "rocknix"]}
+      "untested": {"ini": ["amberelec", "android", "archr", "darkos", "knulli", "rocknix"]}
     }
   },
   "uboot_sectors": [64, 32768],
-  "_boot": "dArkOS's RG351 Hardkernel U-Boot 2017.09 runs boot.ini from p1 (tested: AmberELEC + dArkOS boot). Always this one: with ROCKNIX's own U-Boot (from its a image) all three OSes stayed black (tested). ROCKNIX's kernel fails on it with dArkOS's 2018 BL31 (tested), so with ROCKNIX the trust image (BL31 v1.37, sectors 24576-32767) comes from the ROCKNIX image (tested: all four OSes boot on it).",
+  "_boot": "dArkOS's RG351 Hardkernel U-Boot 2017.09 runs boot.ini from p1 (tested: AmberELEC + dArkOS boot). Always this one: with ROCKNIX's own U-Boot (from its a image) all three OSes stayed black (tested). ROCKNIX's kernel fails on it with dArkOS's 2018 BL31 (tested), so with ROCKNIX the trust image (BL31 v1.37, sectors 24576-32767) comes from the ROCKNIX image (tested: all four OSes boot on it). Arch R has the same kind of kernel and ships BL31 v1.37 too: without ROCKNIX its own is used (not tested).",
   "boot": [
     {"if": "rocknix", "bootmode": "ini", "uboot_os": "darkos", "trust": {"os": "rocknix", "sectors": [24576, 32768]}},
+    {"if": "archr", "bootmode": "ini", "uboot_os": "darkos", "trust": {"os": "archr", "sectors": [24576, 32768]}},
     {"bootmode": "ini", "uboot_os": "darkos"}
   ],
   "_images": "file names in img/; * matches any text (the newest matching file, by modification time, is used); a plain name pins one file. ROCKNIX: the -a build (R36S); AmberELEC: the RG351MP build (no R36S dtb: it boots with dArkOS's)",
   "images": {
     "android": "andr36oid-*.img",
     "amberelec": "AmberELEC-RG351MP.aarch64-*.img",
+    "archr": "ArchR-R36S.aarch64-*-original.img",
     "darkos": "dArkOSRE_R36_*.img",
     "knulli": "knulli-rk3326-r36s-*.img",
     "rocknix": "ROCKNIX-RK3326.aarch64-*-a.img"
@@ -38,6 +41,9 @@
   "src": {
     "amberelec": [["p1", 32768, 4194304, "FAT AMBRELC 2G, UUID 1910-5621"],
                   ["p2", 4227072, 65536, "ext4 STORAGE 32M, UUID 7ab6cd9f-..."]],
+    "archr": [["p1", 32768, 524288, "FAT ARCHR 256M"],
+              ["p2", 557056, 12582912, "ext4 ARCHR_ROOT 6G"],
+              ["p3", 13139968, 65536, "ext4 STORAGE 32M"]],
     "darkos": [["p1", 32768, 204800, "FAT BOOT 100M"],
                ["p2", 237568, 15360000, "btrfs ROOTFS 7.3G"]],
     "knulli": [["p1", 32768, 6291456, "FAT KNULLI 3G; its ext4 p2 is replaced by SHARE"]],
@@ -56,6 +62,7 @@
   "dtb": {
     "android": "rk3326-r36s-android.dtb",
     "amberelec": "rk3326-r36s-linux.dtb",
+    "archr": "dtbs/rk3326-gameconsole-r36s.dtb",
     "darkos": "rk3326-r36s-linux.dtb",
     "knulli": "rk3326-r36s-linux.dtb",
     "rocknix": "rk3326-gameconsole-r36s.dtb"
@@ -89,6 +96,8 @@
       "RG36S-Y07 2025-09-11": "Experimental/R36S-Y02-Y07",
       "R36S Plus-V20 2025-03-18": "Panels/R36S-Plus"
     }},
+    "_archr": "as rocknix: its generic-dsi driver takes ROCKNIX's compatible too. Its own overlay tool also rewrites the joystick for boards whose compatible is not odroidgo3; dArkOS's dtbs have the same amux joystick as its R36S dtb, so only the panel is taken",
+    "archr": {"panel_dtb": "dtbs/rk3326-gameconsole-r36s-panel.dtb"},
     "knulli": {"boot_files": ["boot/linux", "boot/uInitrd"]},
     "rocknix": {"panel_dtb": "rk3326-gameconsole-r36s-panel.dtb"}
   },
@@ -101,9 +110,10 @@
     ["AMB_BOOT", "AMB_STOR", "AMB_ROMS"],
     ["RNX_BOOT", "RNX_STOR", "RNX_ROMS"],
     ["KNU_BOOT", "KNU_SHARE"],
-    ["AND_BOOT", "AND_SYS", "AND_VENDOR", "AND_META", "AND_MISC", "AND_CACHE", "AND_DATA", "AND_ROMS"]
+    ["AND_BOOT", "AND_SYS", "AND_VENDOR", "AND_META", "AND_MISC", "AND_CACHE", "AND_DATA", "AND_ROMS"],
+    ["ARC_BOOT", "ARC_ROOT", "ARC_STOR", "ARC_ROMS"]
   ],
   "_untested": "per boot mode: OSes not yet booted on a device that way (--plan warns)",
-  "untested": {},
+  "untested": {"ini": ["archr"]},
   "_untested_note": "tested: all four boot, AmberELEC, dArkOS and knulli also on ROCKNIX's BL31. Wi-Fi (built-in RTL8188EUS on USB) connects only in dArkOS and AmberELEC (vendor 8188eu driver); knulli (staging r8188eu) and ROCKNIX (rtl8xxxu) scan but do not connect: their drivers, not the card"
 }

@@ -4,6 +4,15 @@ Newest first. Not every version has a git tag; those before V0.6.1 were numbered
 afterwards. Trivial commits (link fixes, formatting, notes only) are left out. Test
 results are as of each commit.
 
+## V0.6.12 (2026-12-27)
+
+- **R36S: Arch R (ArcherOS 3.3.1), `--os archr`**, next to any of the others, Android
+  included. **Not tested on a device.** Use the `original` image. `--panel` picks its panel as
+  for ROCKNIX. Its first-boot resize and its tool that moves the ROMs to a new partition are
+  turned off, as they would change the shared card. Details: wiki, R36S.
+- An R36S card now takes up to 6 OSes (5 without Android); the 6th boots with L2 (untested).
+- `--backup` tells Arch R's settings from ROCKNIX's by the partition before them.
+
 ## V0.6.11 (2026-12-27)
 
 - **R36S: andr36oid (Android 11), `--os android`.** 2-5 OSes per R36S card now: Android next

@@ -27,5 +27,6 @@ sudo python3 src/flash-dualboot.py --os ... --restore backups/2026-11-28 /dev/sd
 | knulli        | `knulli.conf`, EmulationStation settings and input, Bluetooth pairings                                                                                                                                   | from `knulli.conf`, also copied to `knulli-boot.conf` so it connects on the first boot                          |
 | MustardOS     | `/opt/muos/config` (without version, boot and device state)                                                                                                                                              | the current network, as a `wifi.conf` its first boot imports (it formats ROMS, losing the other saved profiles) |
 | ROCKNIX       | `system.cfg`, EmulationStation settings and input, Bluetooth, timezone                                                                                                                                   | NetworkManager / iwd connections                                                                                |
+| Arch R        | `system.cfg`, launcher and EmulationStation settings, Bluetooth | iwd / connman networks |
 
 Tested only on directories standing in for the partitions, not yet on a card.

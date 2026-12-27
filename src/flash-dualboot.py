@@ -63,6 +63,7 @@ BAS_ABOOT_SIZE = 32 * MIB        # CubeXX: BaseOS boot image (unpacked kernel: 1
 RNX_DTB_SIZE = 1 * MIB           # CubeXX: read whole to 0x43000000 (below 0x44000000)
 DRK_BOOT_SIZE = 100 * MIB
 DRK_ROOT_SIZE = 12 * GIB
+ARC_STOR_SIZE = 8 * GIB          # what Arch R itself makes it on its first boot
 AND_DATA_SIZE = 16 * GIB         # andr36oid userdata: the least its own installer gives it
 ARK_ROOT_SIZE = 12 * GIB         # ArkOS's own first boot grows its ext4 to ~11GB
 # MustardOS BOOT/ROOTFS, knulli KNULLI and ROCKNIX's FAT partition keep their image size.
@@ -75,6 +76,9 @@ ARK_ROMS_LABEL = "ARKROMS"
 # The same for andr36oid, which finds its partitions by GPT name, not by label.
 AND_BOOT_LABEL = "ANDBOOT"
 AND_ROMS_LABEL = "ANDROMS"
+# Arch R mounts by label, and AmberELEC's and ROCKNIX's ext4 are labelled STORAGE too.
+ARC_STOR_LABEL = "ARCHR_STORAGE"
+ARC_ROMS_LABEL = "ARCHR_ROMS"    # the label its initramfs and tools expect
 
 KEY_NAMES = ("Vol-", "Vol+")     # keys are handed out in this order, then extra_keys
 KEY_VARS = ("volminus", "volplus")
@@ -412,7 +416,7 @@ def fdt_rename_node(blob: bytes, path: str, new: str) -> bytes:
 # as ROCKNIX's /usr/libexec/generic-dsi/importpanel.py does (GPL-2.0-or-later, ROCKNIX;
 # ported to the standard library; its dtbo output, without comments). ROCKNIX applies it
 # as overlays/mipi-panel.dtbo; dArkOS's U-Boot cannot apply overlays, so the script writes
-# the two properties into a copy of ROCKNIX's dtb instead (rocknix_panel_dtb).
+# the two properties into a copy of ROCKNIX's dtb instead (panel_dtb).
 PANEL_TARGETS = ("/dsi@ff450000/panel@0", "/dsi@fe060000/panel@0")
 
 
@@ -822,7 +826,7 @@ class Choices:
             if m:
                 return m[1]
         if self.panel and self.device.opt(os_key, "panel_dtb"):
-            return self.device.opt(os_key, "panel_dtb")      # rocknix_panel_dtb writes it
+            return self.device.opt(os_key, "panel_dtb")      # panel_dtb writes it
         return self.device.dtb.get(os_key, "")
 
     @property
@@ -838,7 +842,8 @@ class Choices:
     def images(self) -> list:
         """Image files the run reads: the U-Boot source first."""
         imgs = [self.uboot_img]
-        order = ("darkos", "amberelec", "arkos", "mustardos", "rocknix", "knulli", "knulli2", "baseos", "android")
+        order = ("darkos", "amberelec", "arkos", "mustardos", "rocknix", "knulli", "knulli2", "baseos", "android",
+                 "archr")
         imgs += [self.device.images[o] for o in order
                  if self.sel(o) and self.device.images[o] not in imgs]
         # G350 ArkOS boots with dArkOS's G350 dtb, copied from the dArkOS image; --panel
@@ -991,7 +996,7 @@ def make_layout(c: Choices) -> Layout:
 
 def layout_g350(c: Choices, lay: Layout):
     """MBR. Logical partitions always start at p5, in the order knulli, dArkOS, ArkOS,
-    ROCKNIX, MustardOS."""
+    ROCKNIX, Arch R, MustardOS."""
     src = c.device.src
     lay.n["BOOTSEL"] = 1                     # U-Boot reads boot.ini / boot.scr from p1
     bootfile = "boot.ini" if c.bootmode == "ini" else "boot.scr"
@@ -1034,6 +1039,12 @@ def layout_g350(c: Choices, lay: Layout):
         lay.logical(src["rocknix"][0].size, "c", "FAT ROCKNIX: ROCKNIX KERNEL/SYSTEM", "RNX_BOOT")
         lay.logical(RNX_STOR_SIZE, "83", "ext4 STORAGE: ROCKNIX /storage", "RNX_STOR")
         lay.logical(lay.rom_size(), "7", "exFAT GAMES: ROCKNIX roms", "RNX_ROMS", rom=True)
+    if c.sel("archr"):
+        # Arch R expects STORAGE on p3 and its roms on p4: archr.mount-storage.sh fixes that.
+        lay.logical(src["archr"][0].size, "c", "FAT ARCHR: Arch R kernel + dtbs", "ARC_BOOT")
+        lay.logical(src["archr"][1].size, "83", "ext4 ARCHR_ROOT: Arch R root", "ARC_ROOT")
+        lay.logical(ARC_STOR_SIZE, "83", f"ext4 {ARC_STOR_LABEL}: Arch R /storage", "ARC_STOR")
+        lay.logical(lay.rom_size(), "7", f"exFAT {ARC_ROMS_LABEL}: Arch R roms", "ARC_ROMS", rom=True)
     if c.sel("mustardos"):
         lay.logical(src["mustardos"][0].size, "c", "FAT BOOT: MustardOS kernel + dtbs", "MUS_BOOT")
         lay.logical(src["mustardos"][1].size, "83", "ext4 ROOTFS: MustardOS root", "MUS_ROOT")
@@ -1088,6 +1099,11 @@ def layout_r36s_gpt(c: Choices, lay: Layout):
         add(19, src["rocknix"][0].size, T_DATA, "ROCKNIX", "FAT ROCKNIX: ROCKNIX KERNEL/SYSTEM", "RNX_BOOT")
         add(20, RNX_STOR_SIZE, T_LINUX, "RNXSTORAGE", "ext4 STORAGE: ROCKNIX /storage", "RNX_STOR")
         add(21, lay.rom_size(), T_DATA, "RNXROMS", "exFAT GAMES: ROCKNIX roms", "RNX_ROMS", rom=True)
+    if c.sel("archr"):
+        add(22, src["archr"][0].size, T_DATA, "ARCHR", "FAT ARCHR: Arch R kernel + dtbs", "ARC_BOOT")
+        add(23, src["archr"][1].size, T_LINUX, "ARCHRROOT", "ext4 ARCHR_ROOT: Arch R root", "ARC_ROOT")
+        add(24, ARC_STOR_SIZE, T_LINUX, "ARCHRSTORAGE", f"ext4 {ARC_STOR_LABEL}: Arch R /storage", "ARC_STOR")
+        add(25, lay.rom_size(), T_DATA, "ARCHRROMS", f"exFAT {ARC_ROMS_LABEL}: Arch R roms", "ARC_ROMS", rom=True)
     check_knulli_parts(c, lay)
     if 2 in lay.numbered() or (c.sel("amberelec") and lay.n["AMB_ROMS"] != 3):
         die("internal: p2 must stay unused and AmberELEC's roms must be p3")
@@ -1900,15 +1916,6 @@ class Rocknix(OS):
         fdt = c.device.opt(self.key, "aboot") or (c.panel and c.device.opt(self.key, "panel_dtb"))
         return self.tools + (("fdtput", "fdtget") if fdt else ())
 
-    @staticmethod
-    def panel(c) -> tuple:
-        """--panel cards with os_opts panel_dtb: (target, panel_description lines) from the
-        board's stock dtb (the one dArkOS boots with), or None."""
-        if not (c.panel and c.device.opt("rocknix", "panel_dtb")):
-            return None
-        stock = c.panel_file(c.dtb(c.device.panels["os"]))
-        return panel_description(stock) if stock else None
-
     def fix_fs(self, c):
         log("ROCKNIX STORAGE: fsck + grow to 8G + remove .please_resize_me")
         grow_storage(c.part("RNX_STOR"))
@@ -1925,7 +1932,7 @@ class Rocknix(OS):
             for f in ("KERNEL", "SYSTEM", c.device.dtb["rocknix"]):
                 need_file(f"{boot}/{f}")
             if c.panel and c.device.opt(self.key, "panel_dtb"):
-                rocknix_panel_dtb(c, boot)
+                panel_dtb(c, self.key, boot)
             rnsys = f"{c.mnt}/rnsys"
             run(["unsquashfs", "-q", "-f", "-d", rnsys, f"{boot}/SYSTEM", "usr/config"],
                 stdout=subprocess.DEVNULL)
@@ -2205,7 +2212,69 @@ class Android(OS):
                 die(f"{c.part(role)} is not named {name}")
 
 
-ALL_OSES = [AmberELEC(), DarkOS(), ArkOS(), MustardOS(), Knulli(), Knulli2(), Rocknix(), BaseOS(), Android()]
+class ArchR(OS):
+    """Arch R (ArcherOS), a ROCKNIX relative: same panel driver, same /storage. Its root is
+    an ext4 partition that pacman updates. Its first boot would grow partition 3 and add
+    partition 4 (.please_resize_me, removed here); its initramfs mounts the roms from
+    STORAGE's partition + 1 only for p3/p4, so /mount-storage.sh on its FAT, a hook of that
+    initramfs, mounts them and turns off what would change the shared card."""
+    key, name, prefix = "archr", "Arch R", "ARC"
+    copied = ("ARC_BOOT", "ARC_ROOT", "ARC_STOR")
+    roms = ("ARC_ROMS", ARC_ROMS_LABEL, "Arch R roms")
+    tools = ("e2fsck", "resize2fs", "debugfs", "e2label", "fdtput", "fdtget")
+    # Its roms partition is /storage/roms.
+    portmaster = (("ARC_ROMS", "exfat", ARC_ROMS_LABEL, "ports/PortMaster"),)
+    ports = (("ARC_ROMS", "exfat", ARC_ROMS_LABEL, "ports"),)
+    # /storage; Wi-Fi is connman with iwd. The marker is ROCKNIX's too: prev_label decides.
+    settings = (Settings("ARC_STOR", "ext4", ".config/system/configs/system.cfg", (
+        ".config/system/configs/system.cfg",
+        ".config/archr-launcher",
+        ".config/emulationstation/es_settings.cfg",
+        ".config/emulationstation/es_input.cfg",
+        ".cache/iwd",
+        ".cache/connman",
+        ".cache/bluetooth",
+    ), exclude=(".cache/iwd/ap", ".cache/iwd/ap/*"), prev_label="ARCHR_ROOT"),)
+
+    def extlinux(self, c) -> str:
+        return fill(read(f"{BOOT_DIR}/archr.extlinux.conf"), DTB=c.dtb(self.key),
+                    STOR_LABEL=ARC_STOR_LABEL)
+
+    def fix_fs(self, c):
+        log(f"Arch R STORAGE: fsck + grow to 8G + remove .please_resize_me + label {ARC_STOR_LABEL}")
+        grow_storage(c.part("ARC_STOR"))
+        run(["e2label", c.part("ARC_STOR"), ARC_STOR_LABEL])
+
+    def prepare(self, c):
+        with mounted(c, c.part("ARC_BOOT"), "vfat", "arboot") as boot:
+            for f in ("KERNEL", c.device.dtb[self.key]):
+                need_file(f"{boot}/{f}")
+            panel_dtb(c, self.key, boot)
+            write(f"{boot}/extlinux/extlinux.conf.dualboot", self.extlinux(c))
+            write(f"{boot}/mount-storage.sh",
+                  fill(read(f"{BOOT_DIR}/archr.mount-storage.sh"), ROMS=c.n("ARC_ROMS"),
+                       ROMS_LABEL=ARC_ROMS_LABEL))
+            print("--- Arch R extlinux.conf.dualboot:")
+            print(self.extlinux(c), end="")
+        if not c.restore:
+            return
+        # chksysconfig copies /usr/config over a restored system.cfg while retroarch.cfg is
+        # missing, so the default config goes first (what its first boot does).
+        log("Arch R: seed /storage/.config (for --restore)")
+        with mounted(c, c.part("ARC_ROOT"), "ext4", "arroot", "ro") as root, \
+             mounted(c, c.part("ARC_STOR"), "ext4", "arstor") as stor:
+            os.makedirs(f"{stor}/.config", exist_ok=True)
+            run(["cp", "-a", f"{root}/usr/config/.", f"{stor}/.config/"])
+            need_file(f"{stor}/.config/retroarch/retroarch.cfg")
+
+    def verify(self, c):
+        check_label(c, "ARC_BOOT", "ARCHR")
+        check_label(c, "ARC_ROOT", "ARCHR_ROOT")
+        check_label(c, "ARC_STOR", ARC_STOR_LABEL)
+        check_label(c, "ARC_ROMS", ARC_ROMS_LABEL)
+
+
+ALL_OSES = [AmberELEC(), DarkOS(), ArkOS(), MustardOS(), Knulli(), Knulli2(), Rocknix(), BaseOS(), Android(), ArchR()]
 OS_BY_KEY = {o.key: o for o in ALL_OSES}
 
 
@@ -2296,6 +2365,7 @@ AUTOINSTALL_HOME = {  # where both go on each OS: (role, fstype, its mount on th
     "knulli": ("KNU_SHARE", "exfat", "/userdata", ""),
     "knulli2": ("KNU2_SHARE", "exfat", "/userdata", ""),
     "rocknix": ("RNX_STOR", "ext4", "/storage", "/bin"),
+    "archr": ("ARC_STOR", "ext4", "/storage", "/bin"),
     "android": ("AND_ROMS", "exfat", f"{AND_ROMS_LABEL}:", ""),   # its games partition
     "baseos": ("BAS_ROMS", "vfat", "BASEOS:", ""),           # the root of its FAT32 partition
 }
@@ -2640,12 +2710,14 @@ def print_plan(c: Choices, boot_cfg: str):
     else:
         print(f"\n---- U-Boot env additions (p{c.n('ENV')} \"env\")")
     print(boot_cfg, end="")
-    if Rocknix.uses_extlinux(c):
-        print(f"\n---- ROCKNIX /extlinux/extlinux.conf.dualboot (p{c.n('RNX_BOOT')})")
-        print(OS_BY_KEY["rocknix"].extlinux(c), end="")
-        found = Rocknix.panel(c) if c.sel("rocknix") else None
+    for o in c.oses:
+        if not (o.key == "archr" or (o.key == "rocknix" and Rocknix.uses_extlinux(c))):
+            continue
+        print(f"\n---- {o.name} /extlinux/extlinux.conf.dualboot (p{c.n(o.prefix + '_BOOT')})")
+        print(o.extlinux(c), end="")
+        found = panel_of(c, o.key)
         if found:
-            print(f"\n---- ROCKNIX /{c.dtb('rocknix')} = {c.device.dtb['rocknix']} with {found[0]}:")
+            print(f"\n---- {o.name} /{c.dtb(o.key)} = {c.device.dtb[o.key]} with {found[0]}:")
             print('  compatible = "rocknix,generic-dsi"')
             print("  panel_description (from the --panel stock dtb, as importpanel.py):")
             print("".join(f"    {ln}\n" for ln in found[1]), end="")
@@ -3001,6 +3073,8 @@ def settings_on_card(dev: str, mnt) -> dict:
             hits = [(o, st) for o in ALL_OSES for st in o.settings
                     if st.fstype == fstype and os.path.lexists(f"{d}/{st.marker}")
                     and st.prev_label in ("", prev)]
+        # ROCKNIX and Arch R have the same marker: a matching prev_label is the better hit.
+        hits = [h for h in hits if h[1].prev_label] or hits
         if len(hits) > 1:
             die(f"{part} looks like several OSes' settings: {', '.join(o.name for o, _ in hits)}")
         for o, st in hits:
@@ -3311,15 +3385,25 @@ def android_boot_image(kernel: bytes, o: dict) -> bytes:
     return pad(head) + pad(kernel)
 
 
-def rocknix_panel_dtb(c: Choices, boot: str):
-    """ROCKNIX's dtb with the --panel board's panel (what mipi-panel.dtbo would apply):
+def panel_of(c: Choices, os_key: str):
+    """ROCKNIX and Arch R (the same panel driver) on --panel cards with os_opts panel_dtb:
+    (target, panel_description lines) from the board's stock dtb (the one dArkOS boots
+    with), or None."""
+    if not (c.panel and c.device.opt(os_key, "panel_dtb")):
+        return None
+    stock = c.panel_file(c.dtb(c.device.panels["os"]))
+    return panel_description(stock) if stock else None
+
+
+def panel_dtb(c: Choices, os_key: str, boot: str):
+    """The OS's dtb with the --panel board's panel (what mipi-panel.dtbo would apply):
     a copy named os_opts panel_dtb, which extlinux.conf.dualboot loads."""
-    found = Rocknix.panel(c)
+    found = panel_of(c, os_key)
     if not found:
-        die(f"no stock dtb for the ROCKNIX panel in {c.panel_dir}")
+        die(f"no stock dtb for the {osname(os_key)} panel in {c.panel_dir}")
     target, lines = found
-    src, dst = f"{boot}/{c.device.dtb['rocknix']}", f"{boot}/{c.dtb('rocknix')}"
-    log(f"ROCKNIX: {os.path.basename(dst)} = {os.path.basename(src)} + the {c.panel} panel "
+    src, dst = f"{boot}/{c.device.dtb[os_key]}", f"{boot}/{c.dtb(os_key)}"
+    log(f"{osname(os_key)}: {os.path.basename(dst)} = {os.path.basename(src)} + the {c.panel} panel "
         f"({len(lines)} panel_description lines)")
     shutil.copyfile(src, dst)
     run(["fdtput", "-t", "s", dst, target, "compatible", "rocknix,generic-dsi"])

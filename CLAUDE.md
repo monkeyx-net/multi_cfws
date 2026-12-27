@@ -1,11 +1,11 @@
 # CLAUDE.md
 
 Builds a multi-boot SD card with 2 to 6 OSes for one device (`--device`; up to one more
-than the device's keys: G350 6, RGB30 4, CubeXX 3, R36S 5). `--os` is
+than the device's keys: G350 6, RGB30 4, CubeXX 3, R36S 6). `--os` is
 required and must name them; there is no "all" default:
 the G350 (RK3326; dArkOS, AmberELEC, ArkOS, knulli, MustardOS, ROCKNIX; the default), the
 RGB30 (RK3566; dArkOS, ArkOS, knulli, ROCKNIX), the RG CubeXX (H700; BaseOS, knulli, MustardOS, ROCKNIX) or the
-R36S (RK3326, original boards; AmberELEC, andr36oid (`android`), dArkOS, knulli, ROCKNIX; `--panel` required). Everything lives in `src/`: `flash-dualboot.py` (Python 3.8+,
+R36S (RK3326, original boards; AmberELEC, andr36oid (`android`), Arch R (`archr`), dArkOS, knulli, ROCKNIX; `--panel` required). Everything lives in `src/`: `flash-dualboot.py` (Python 3.8+,
 standard library only), one JSON file per device (`devices/`), the boot command templates
 (`boot/`), its three G350 boot.ini templates, the `multiboot-next` template and the
 `multiboot-autoinstall` script.
@@ -80,7 +80,7 @@ For the RGB30, do the same with `--device rgb30` for `darkos,knulli,rocknix`,
 
 For the R36S, `--device r36s --panel "R36S-V21 2024-12-18 2550"` for every 2-4 of
 `amberelec darkos knulli rocknix` with each default (28 plans; the same sfdisk check;
-4 OSes on a 128G sparse file).
+4 OSes on a 128G sparse file). With `android` and `archr` too: every 2-6 of the six, on 128G.
 
 ArkOS (both devices) and knulli on the G350 add many more combinations (G350: every 2–6 of
 6 OSes, 223 plans over all three devices with each default; RGB30: every 2–4 of 4). Script it: run `--plan` for each combination and default,
@@ -118,7 +118,7 @@ Vol- AmberELEC, Vol+ MustardOS.
 - **Without AmberELEC, p1 is a 64M FAT32 `BOOTSEL`** that only holds boot.ini and logo.bmp.
 - **MBR logical partitions always start at p5**, whatever the number of primaries.
   The order is fixed: knulli (KNULLI, SHARE), dArkOS (EASYROMS, BOOT, ROOTFS), ArkOS
-  (ARKBOOT, root, ARKROMS), ROCKNIX (BOOT, STORAGE, GAMES), then MustardOS (BOOT,
+  (ARKBOOT, root, ARKROMS), ROCKNIX (BOOT, STORAGE, GAMES), Arch R (R36S), then MustardOS (BOOT,
   ROOTFS, ROMS).
 - **knulli (G350) must be p5/p6**: `knulli-part` takes the share as boot partition + 1
   and parses one digit only (`check_knulli_parts`). Vendor 4.4 kernel as a uImage
@@ -260,6 +260,30 @@ sources (`android_device_gameconsole_common`/`_r36s`) and its 2026-12-24 image.
   checked, hence the unpacked `Image` as a fallback. Keep 0x08400000 (OP-TEE) free.
 - `os_opts.android.profiles`: `--panel` folder -> its profile, by equal `panel-init-sequence`.
 - p1 is `BOOTSEL` even with AmberELEC (`c.amb_p1`): AMB_BOOT is p14.
+
+## Constraints that are easy to break (R36S with Arch R)
+
+Not tested on a device. Facts are from its sources (`projects/ArchR`) and the 3.3.1
+(2026-12-19) `original` image, whose initramfs `init` was compared with the source.
+
+- **Its initramfs mounts the roms only when STORAGE is p3 and they are p4.** The hook
+  `/mount-storage.sh` on its FAT (`src/boot/archr.mount-storage.sh`, sourced by `init`
+  `mount_storage`, after the root is mounted) mounts STORAGE, redefines `mount_roms` with the
+  card's number and `update_bootloader` as a no-op, and on every start stubs
+  `archr-roms-migrate` (`resizepart 3`, new p4: would hit AmberELEC's roms) and `update.sh`
+  (writes U-Boot at 32K). Recheck `init` for the hook on a new release.
+- `.please_resize_me` must go (`grow_storage`): its fs-resize repartitions the card.
+- Boots by label, not UUID (its FAT UUID is the build date): STORAGE is relabelled
+  `ARCHR_STORAGE`; `ARCHR_ROMS` is the label its tools expect.
+- Updates are pacman; `archr-flash-sync` writes only `KERNEL` and `dtbs/<known names>` on the FAT,
+  so the `-panel.dtb` copy stays as it was. Its old image updater needs `/flash/SYSTEM` (absent).
+- Panel: `panel_dtb` as for ROCKNIX. Its `archr_dtbo.py` also turns the joystick into a 4-channel
+  one when the stock dtb's compatible lacks `odroidgo3`; dArkOSRE's `dtb/r36s/` dtbs all have the
+  amux joystick, like its R36S dtb, so don't copy that part.
+- Backup marker is ROCKNIX's too: `prev_label="ARCHR_ROOT"` wins (`settings_on_card`), so STORAGE
+  must be numbered right after the root.
+- Checked: 111 plans (every combination and default) against `sfdisk`; `fix_fs`/`prepare` on the
+  image's partitions; the hook's stubs in `dash` (its mounts were not run).
 
 ## Constraints that are easy to break (RGB30)
 
