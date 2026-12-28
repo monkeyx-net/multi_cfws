@@ -35,6 +35,6 @@
 - `src/r36s_sfdisk.py`: test script: checks the layout of every R36S combination with `sfdisk`
 - `docs/banner.png`: the README and wiki Home banner (the wiki loads it from `main`): an
   R36S drawing with the OS logos, which are their projects' own artwork, taken from their
-  images and, for ROCKNIX, its repository
+  images and, for ROCKNIX, Arch R and andr36oid, their repositories
 - `wiki/`: the source of this wiki; `.github/workflows/wiki.yml` publishes it on every push to
   `main`. Edit the pages there: changes made on the website are overwritten
