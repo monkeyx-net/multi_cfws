@@ -23,6 +23,7 @@
 - `src/boot.ini.arkos`: the same for ArkOS's `/boot/boot.ini` on the G350
 - `src/boot.ini.mustardos`: template for the MustardOS-only `boot.ini`, installed on
   MustardOS BOOT for reference
+- `src/keys-font.pgm`: the letters (Liberation Mono Bold, drawn as pixels) for the [key picture](Usage#key-picture)
 - `src/multiboot-next`: template for the [`multiboot-next`](Booting-another-OS-once)
   helper installed on each OS (`@PARTUUID@` etc. are filled in by the script)
 - `src/multiboot-autoinstall`: the [PortMaster autoinstall](PortMaster-autoinstall) script,

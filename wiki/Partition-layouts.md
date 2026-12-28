@@ -220,7 +220,7 @@ flowchart LR
 
 | # | OS | Partition (GPT name if different) | Size |
 |---|---|---|---|
-| **p1** | shared | BOOTSEL FAT, `boot.ini`, `logo.bmp`, `rg351mp-uboot.dtb` | 64M |
+| **p1** | shared | BOOTSEL FAT, `boot.ini`, `logo.bmp` (key picture), `logo-original.bmp`, `rg351mp-uboot.dtb` | 64M |
 | **p3** | AmberELEC | **GAMES** exFAT, roms (`AMBROMS`) | rest |
 | p14 | AmberELEC | AMBRELC FAT, boot | 2G |
 | p15 | AmberELEC | STORAGE ext4 (`AMBSTORAGE`) | 8G |

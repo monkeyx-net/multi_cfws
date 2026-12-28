@@ -3,7 +3,7 @@
 `src/flash-dualboot.py` needs Python 3.8 or newer (standard library only).
 
 ```sh
-sudo python3 src/flash-dualboot.py [--device g350|cubexx|r36s|rgb30] --os LIST [--default OS] [--panel NAME] [--restore DIR] [--pmamber] [--frontend NAME] [--plan] [/dev/sdX]
+sudo python3 src/flash-dualboot.py [--device g350|cubexx|r36s|rgb30] --os LIST [--default OS] [--panel NAME] [--restore DIR] [--wait SECONDS] [--pmamber] [--frontend NAME] [--plan] [/dev/sdX]
 sudo python3 src/flash-dualboot.py --backup DIR [/dev/sdX]
 
 sudo python3 src/flash-dualboot.py --os amberelec,darkos,mustardos /dev/sdb   # G350, dArkOS default
@@ -31,6 +31,8 @@ sudo IMGDIR=/path/to/images python3 src/flash-dualboot.py --os darkos,mustardos 
 - `--plan`: print the key mapping, partition layout, sfdisk script and generated
   `boot.ini` / `boot.cmd` files or CubeXX env variables (and `multiboot-next`, and the card's
   [`autoinstall.json`](PortMaster-autoinstall)), then exit without touching anything. The target defaults to `/dev/sdb`.
+- `--wait SECONDS` (1 to 30): pause before the keys are read, to choose from the
+  [key picture](#key-picture). Only on cards that show it.
 - `--pmamber`: install the latest PortMaster for AmberELEC, see
   [PortMaster on AmberELEC](G350#portmaster-on-amberelec---pmamber). Needs `amberelec` in `--os`.
 - `--frontend nextui|spruceos|slot`: install that frontend's latest release for BaseOS, see
@@ -94,6 +96,16 @@ then Vol+, and on cards with more OSes the next keys:
 | RGB30  | 2–4           | L1                   |
 | CubeXX | 2–3           | none                 |
 | R36S   | 2–6           | L1, R1, then L2      |
+
+### Key picture
+
+At power-on, R36S cards and G350 cards without `archr` or `rocknix` show a picture of the card's own keys
+and OSes instead of the dArkOS logo. It is `logo.bmp` on the first partition; to get the
+dArkOS logo back, replace it with `logo-original.bmp` beside it. The keys are probably read very soon after
+the picture appears: `--wait 3` gives 3 seconds to choose, but makes every start that much
+longer. Other cards use a U-Boot that doesn't show `logo.bmp`. **Not tested on a device.**
+
+### Order of the keys
 
 Arch R never gets Vol-, because it opens a USB mode instead of starting while that is held: it swaps
 keys with the next OS in the order, or gets Vol+ when it is the only one with a key.

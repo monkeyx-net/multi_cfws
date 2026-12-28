@@ -83,6 +83,8 @@ ARC_STOR_LABEL = "ARCHR_STORAGE"
 ARC_ROMS_LABEL = "ARCHR_ROMS"    # the label its initramfs and tools expect
 
 KEY_NAMES = ("Vol-", "Vol+")     # keys are handed out in this order, then extra_keys
+MAX_WAIT = 30                    # --wait, seconds
+KEY_FONT = f"{HERE}/keys-font.pgm"      # key picture: ASCII 32-126, 16x32 grey cells in one column
 KEY_VARS = ("volminus", "volplus")
 
 
@@ -678,7 +680,7 @@ def usage() -> str:
     lines = [
         "Build a multi-boot SD card for the " + " or the ".join(f"{d.name} ({d.soc})" for d in devs) + ".",
         f"Usage: sudo python3 src/flash-dualboot.py [--device {'|'.join(d.key for d in devs)}] "
-        "--os LIST [--default OS] [--panel NAME] [--restore DIR] [--pmamber] [--frontend NAME] [--plan] [/dev/sdX]",
+        "--os LIST [--default OS] [--panel NAME] [--restore DIR] [--wait SECONDS] [--pmamber] [--frontend NAME] [--plan] [/dev/sdX]",
         "       sudo python3 src/flash-dualboot.py --backup DIR [/dev/sdX]",
     ]
     for i, d in enumerate(devs):
@@ -697,6 +699,8 @@ def usage() -> str:
         "  --backup DIR   copy each OS's system and Wi-Fi settings (not saves) from a card built by",
         "             this script into DIR/<os>.tar.gz, then exit (read-only; no --os needed)",
         "  --restore DIR  put those settings back on the new card, for the --os that have one",
+        f"  --wait SECONDS  pause (1 to {MAX_WAIT}) before the keys are read, to choose from the key picture",
+        "             (only on cards that show it: R36S, and G350 without archr or rocknix)",
         "  --pmamber  download the latest PortMaster release and install it in AmberELEC's roms/ports",
         "             (only with amberelec in --os; needs an internet connection)",
         f"  --frontend {'|'.join(FRONTENDS)}",
@@ -712,8 +716,8 @@ def usage() -> str:
 
 def parse_args(argv: list) -> dict:
     opts = {"device": DEFAULT_DEVICE, "os": "", "default": "", "plan": False, "dev": "/dev/sdb",
-            "backup": "", "restore": "", "pmamber": False, "frontend": "", "panel": ""}
-    valued = ("--device", "--os", "--default", "--backup", "--restore", "--frontend", "--panel")
+            "backup": "", "restore": "", "wait": "", "pmamber": False, "frontend": "", "panel": ""}
+    valued = ("--device", "--os", "--default", "--backup", "--restore", "--wait", "--frontend", "--panel")
     args = list(argv)
     while args:
         a = args.pop(0)
@@ -828,6 +832,15 @@ class Choices:
         # "trust": {"os", "sectors": [first, end)}: that part of the U-Boot area (the ARM
         # trusted firmware, BL31) from another image, written over the uboot_os one's (R36S).
         self.trust = rule.get("trust")
+        # --wait: seconds between the key picture (key_logo) and reading the keys; "" = none
+        self.wait = opts["wait"]
+        if self.wait:
+            if not re.fullmatch(r"[0-9]{1,2}", self.wait) or not 1 <= int(self.wait) <= MAX_WAIT:
+                die(f"--wait takes whole seconds, 1 to {MAX_WAIT}")
+            self.wait = str(int(self.wait))
+            if self.bootmode != "ini":
+                die("--wait is only for cards that show the key picture at power-on "
+                    f"(not with the {osname(self.uboot_os)} U-Boot this card uses)")
         self.untested = rule.get("untested", d.untested.get(self.bootmode, ()))   # OSes
 
         self.total = 0          # card size in sectors (set by check_plan / preflight)
@@ -2603,6 +2616,7 @@ def boot_ini_g350(c: Choices) -> str:
     d = c.device
     args = (f" --device {d.key}" if d.key != DEFAULT_DEVICE else "") + f" --os {','.join(c.user_os)}"
     args += f" --default {c.default}" + (f' --panel "{c.panel}"' if c.panel else "")
+    args += f" --wait {c.wait}" if c.wait else ""
     lines = [
         "odroidgoa-uboot-config",
         "",
@@ -2619,7 +2633,65 @@ def boot_ini_g350(c: Choices) -> str:
         lines.append(f"# Run by the U-Boot of the {osname(c.uboot_os)} image (needed for {osname(c.uboot_os)}).")
     if c.amb_p1:
         lines.append("# AmberELEC updates overwrite this file: restore it from boot.ini.dualboot.")
-    return "\n".join(lines) + "\n\n" + extra_keys_block(c) + boot_branches(c)
+    wait = f"# --wait: time to read the key picture (logo.bmp) and hold a key.\nsleep {c.wait}\n\n" if c.wait else ""
+    return "\n".join(lines) + "\n\n" + wait + extra_keys_block(c) + boot_branches(c)
+
+
+def key_logo(c: Choices, w: int, h: int) -> bytes:
+    """logo.bmp (24-bit) of w x h pixels listing which key starts which OS; b"" if the
+    screen is too small for it. U-Boot (ini mode) shows it at power-on."""
+    if w < 480 or h < 320:
+        return b""
+    with open(KEY_FONT, "rb") as f:
+        glyphs = f.read()[-95 * 16 * 32:]
+    black, box, white, yellow, grey = ((0, 0, 0), (38, 48, 60), (255, 255, 255), (255, 209, 102), (154, 165, 177))
+    rows = [bytearray(w * 3) for _ in range(h)]         # top row first, pixels B G R
+
+    def rect(x, y, x2, y2, color):
+        for row in rows[y:y2]:
+            row[x * 3:x2 * 3] = bytes(color[::-1]) * (x2 - x)
+
+    def text(x, y, s, color, back):
+        x = (w - 16 * len(s)) // 2 if x is None else x
+        for i, ch in enumerate(s):
+            cell = (ord(ch) - 32) * 512 if " " <= ch <= "~" else 0
+            for gy in range(32):
+                for gx in range(16):
+                    a, px = glyphs[cell + gy * 16 + gx], (x + i * 16 + gx) * 3
+                    if a and 0 <= px < w * 3:
+                        rows[y + gy][px:px + 3] = bytes(
+                            (back[k] * (255 - a) + color[k] * a) // 255 for k in (2, 1, 0))
+
+    lines = [("No button", osname(c.default), yellow)] + [(k.name, osname(o), white) for k, o in c.key_pairs]
+    step = min(62, (h - 120) // len(lines))
+    x, y = (w - 440) // 2, 64 + (h - 120 - step * len(lines)) // 2
+    text(None, 20, "Hold a button to choose", white, black)
+    for key, name, color in lines:
+        rect(x, y, x + 184, y + min(step - 2, 48), box)
+        dy = (min(step - 2, 48) - 32) // 2
+        text(x + 20, y + dy, key, white, box)
+        text(x + 220, y + dy, name, color, black)
+        y += step
+    text(None, h - 44, "Let go when the system starts", grey, black)
+    pad = bytes(-w * 3 % 4)
+    data = b"".join(bytes(row) + pad for row in reversed(rows))
+    return (struct.pack("<2sIHHI", b"BM", 54 + len(data), 0, 0, 54)
+            + struct.pack("<IiiHHIIiiII", 40, w, h, 1, 24, 0, len(data), 3779, 3779, 0, 0) + data)
+
+
+def install_key_logo(c: Choices, path: str):
+    """Replace the logo.bmp at path (kept as logo-original.bmp) by the key picture, in the
+    same size: U-Boot shows that one on this screen."""
+    with open(path, "rb") as f:
+        head = f.read(26)
+    w, h = struct.unpack_from("<ii", head, 18) if head[:2] == b"BM" and len(head) == 26 else (0, 0)
+    picture = key_logo(c, w, abs(h)) if w <= 4096 and abs(h) <= 4096 else b""
+    if not picture:
+        print(f"NOTE: no key picture for a {w}x{abs(h)} logo; keeping the dArkOS one")
+        return
+    os.replace(path, f"{os.path.dirname(path)}/logo-original.bmp")
+    with open(path, "wb") as f:
+        f.write(picture)
 
 
 def keys_block(c: Choices) -> str:
@@ -2788,6 +2860,9 @@ def show_plan(c: Choices):
     for key, os_key in c.key_pairs:
         pins = f"pin {key.pins[0]}" if len(key.pins) == 1 else "pins " + "+".join(map(str, key.pins))
         print(f"          {key.name} ({pins}) = {osname(os_key)}")
+    if c.bootmode == "ini":
+        print("Logo:     picture of these keys at power-on (logo.bmp on p1)"
+              + (f", {c.wait} s before they are read" if c.wait else ""))
     if c.scr:
         print(f"Next:     multiboot-next OS boots OS once ({NEXT_FILE} on p{c.n('BOOTSEL')}; a held key wins)")
         for os_key in c.user_os:
@@ -3319,6 +3394,8 @@ def preflight(c: Choices):
             die(f"missing {HERE}/boot.ini.{o}")
     if c.scr and not os.path.isfile(f"{HERE}/multiboot-next"):
         die(f"missing {HERE}/multiboot-next")
+    if c.bootmode == "ini" and not os.path.isfile(KEY_FONT):
+        die(f"missing {KEY_FONT}")
     if not os.path.isfile(f"{HERE}/{AUTOINSTALL}"):
         die(f"missing {HERE}/{AUTOINSTALL}")
 
@@ -3660,6 +3737,7 @@ def install_boot_config(c: Choices, boot_cfg: str):
             # partition (the --panel folder's, for its screen size, when it has one).
             panel_logo = c.panel and "logo.bmp" in panel_files(c)
             copy_from_darkos_boot(c, f"{c.panel_dir}/logo.bmp" if panel_logo else "logo.bmp", p1)
+            install_key_logo(c, f"{p1}/logo.bmp")
             if c.panel:                  # and its own dtb (rg351*-uboot.dtb), as on one-OS cards
                 rm_f(*glob.glob(f"{p1}/*-uboot.dtb"))
                 for f in panel_files(c):

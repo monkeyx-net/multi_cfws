@@ -114,7 +114,7 @@ sudo python3 src/flash-dualboot.py --os amberelec,darkos,mustardos --restore bac
   and soysauce boards read their volume keys differently.
 - **R36S with Arch R:** untested.
 - **R36S with Android (andr36oid):** untested, for every OS on the card (it needs a GPT card).
-- **Untested on a device:** the L1/R1/L2 keys (except L1 on the R36S), `multiboot-next`, `multiboot-autoinstall`, `--pmamber`, `--frontend`, and
+- **Untested on a device:** the key picture at power-on and `--wait`, the L1/R1/L2 keys (except L1 on the R36S), `multiboot-next`, `multiboot-autoinstall`, `--pmamber`, `--frontend`, and
   backup/restore on a real card.
 
 ## More

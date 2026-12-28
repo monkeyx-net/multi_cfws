@@ -4,6 +4,15 @@ Newest first. Not every version has a git tag; those before V0.6.1 were numbered
 afterwards. Trivial commits (link fixes, formatting, notes only) are left out. Test
 results are as of each commit.
 
+## V0.6.17 (2026-12-28)
+
+- **Key picture at power-on** (R36S, and G350 without Arch R or ROCKNIX): instead of the dArkOS logo, the card
+  shows which button starts which OS, made for the card's own `--os` and `--default`. The dArkOS logo stays
+  on the first partition as `logo-original.bmp`.
+- **`--wait SECONDS`** (1 to 30, off by default) pauses before the buttons are read, so there is time to
+  choose from the picture. Every start takes that much longer.
+- Neither is tested on a device yet.
+
 ## V0.6.16 (2026-12-28)
 
 - **G350 and R36S: any ROCKNIX release works now.** ROCKNIX boots by filesystem UUID and each release has new

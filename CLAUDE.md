@@ -8,7 +8,7 @@ RGB30 (RK3566; dArkOS, ArkOS, knulli, ROCKNIX), the RG CubeXX (H700; BaseOS, knu
 R36S (RK3326, original boards; AmberELEC, andr36oid (`android`), Arch R (`archr`), dArkOS, knulli, ROCKNIX; `--panel` required). Everything lives in `src/`: `flash-dualboot.py` (Python 3.8+,
 standard library only), one JSON file per device (`devices/`), the boot command templates
 (`boot/`), its three G350 boot.ini templates, the `multiboot-next` template, the
-`multiboot-autoinstall` script and two test scripts (`plans.py`, `r36s_sfdisk.py`; see Testing).
+`multiboot-autoinstall` script, the key picture's font (`keys-font.pgm`) and two test scripts (`plans.py`, `r36s_sfdisk.py`; see Testing).
 
 `flash-dualboot.py` reads top to bottom in the order things happen: settings, choices,
 layout, per-OS code, boot script, plan, flash. Per-device data (images, U-Boot source
@@ -603,6 +603,19 @@ the GPT layout below then replaced that).
   <vars>` then `fatwrite ${devtype} ${devnum}:1 <addr> log.txt ${filesize}` writes
   variables to p1 (works on the mainline U-Boots; `env export` failed on the Hardkernel
   one). Use addresses inside RAM (both devices have 1GB).
+
+## Key picture (`logo.bmp`, `--wait`)
+
+- `ini` mode only (dArkOS's U-Boot loads `logo.bmp` from p1): `install_key_logo` copies the dArkOS one to
+  `logo-original.bmp` and writes `key_logo` (stdlib, 24-bit bottom-up BMP) in the same size
+  (G350 640x480, R36S 640x479), from `c.key_pairs`. Too small a logo (under 480x320) or no BMP: the
+  dArkOS logo stays; it must not die there, as the card is already erased.
+- `src/keys-font.pgm`: ASCII 32-126, one 16x32 grey cell under the other, all on one baseline
+  (ImageMagick, Liberation Mono Bold 26, baseline at y 24).
+- `--wait N` puts `sleep N` in `boot.ini` before the key reading; `Choices` refuses it in other modes.
+- ROCKNIX's U-Boot (`scr-g350`) has `lcdputs` and a `boot.bmp` string; whether they work on the G350's
+  screen is not known. The CubeXX uses `bootlogo.bmp` (format not checked).
+- Not tested on a device: the picture, its timing against the key reading, and `--wait`.
 
 ## Image-specific values
 
