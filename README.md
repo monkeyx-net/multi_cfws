@@ -103,6 +103,7 @@ sudo python3 src/flash-dualboot.py --os amberelec,darkos,mustardos --restore bac
   together. With ROCKNIX on the card, ArkOS, knulli and MustardOS are untested, so a
   six-OS card is too.
 - **G350 with Arch R:** `archr,darkos` tested, both start (Arch R with no key; on Vol+ untested).
+  `archr,darkos,rocknix`: Arch R and ROCKNIX start; dArkOS from a 128GB card, but not from a 233GB one.
 - **RGB30:** dArkOS, knulli and ROCKNIX tested; ArkOS untested.
 - **RG CubeXX:** knulli and MustardOS tested; ROCKNIX tested on Vol+ with default knulli
   (on these cards it must not be updated); BaseOS tested without a frontend.

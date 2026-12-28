@@ -316,11 +316,16 @@ Partly tested (see the tries below). Checked on the 3.3.1 (2026-12-19) `clone` i
   10 s wait for Vol-'s release in `boot.scr` did not help on the device (why is not known).
 - `archr.scr-g350.cmd` is as its own `boot.scr`. Its dtb has the panel in it: no `panel_dtb`, so no
   `fdtput`; `uboot.hwid_adc` is not passed (only its `update.sh`, stubbed, reads it).
-- **G350 tries (2026-12-27, `archr,darkos`)**: with Arch R's U-Boot, then ROCKNIX's, on a 233GB card: no boot.
-  The same ROCKNIX U-Boot image on a 128GB card: dArkOS works; Arch R on Vol- reached USB recovery, and
-  with no key it starts (dArkOS then on Vol-, also works). So the 233GB card is the suspect, and the
-  first try says nothing about Arch R's U-Boot. Still to test: Arch R on Vol+, controls, sound, Wi-Fi,
-  and `/storage/roms` on `ARCHR_ROMS`.
+- **G350 tries (2026-12-27/28)**: `archr,darkos,rocknix` on a 233GB card (SD name `USD00`, manfid 0xad): Arch R
+  (no key) and ROCKNIX (Vol+, 20261001 `b` image) start, dArkOS (Vol-) stays blank; dArkOS works on a
+  128GB card (also with `archr,darkos`). On the 233GB card: `Image`/`uInitrd`/dtb equal to the
+  image's, root never written (empty `wtmp`, no journal), and with `console=tty0 ignore_loglevel` its 4.4
+  kernel loops on `mmc_host mmc1: Bus speed` 400/300/200/100kHz (card identification) past 131 s.
+  Removing `sd-uhs-sdr50`/`sd-uhs-sdr104` from its dtb: no change. Not known: whether `mmc1` is
+  the boot slot (the dtb has no mmc aliases) and why it fails. So a blank dArkOS there is not a
+  layout or boot script bug: try another card first. The earlier no-boot tries on a 233GB card say
+  nothing about Arch R's U-Boot. Pressing Vol- too late starts Arch R into USB recovery. Still to
+  test: Arch R on Vol+, controls, sound, Wi-Fi, and `/storage/roms` on `ARCHR_ROMS`.
 - Checked: 381 plans (every 2-6 of the 8 `--os` names with `archr`, each default, 128GB) against
   `sfdisk`; `fix_fs` on the image's STORAGE; `prepare` with folders instead of mounts.
 
@@ -608,8 +613,10 @@ of the image; `load_src` reads start/size from the image's MBR/GPT (`image_parti
 when the image exists and uses those, printing a `NOTE:` in `--plan` when they differ
 from the JSON values (the fallback when the image is missing; for the RGB30 dArkOS image
 they are its p3/p4). So a new release usually needs no JSON change. Still tied to a
-release: the dtb paths (`dtb`), `env_src` (CubeXX), `os_opts` values and the filesystem
-UUIDs
-(`uuids`: `AMB_*`, `RNX_*`) used in the boot commands and the verification step. Images
+release: the dtb paths (`dtb`), `env_src` (CubeXX) and `os_opts` values. The filesystem UUIDs
+(`uuids`: `AMB_*`, `RNX_*`) used in the boot commands and the verification step are read from
+the image too (`load_uuids`, `image_uuid`: FAT32 and ext4 only, role -> `src` entry through the
+class's `copied` order), with a `NOTE:`; the JSON values are the fallback (every ROCKNIX release
+has new ones). Tested on a G350 (ROCKNIX 20261001). Images
 are read from `img/` at the repo root by default (git-ignored except `img/.gitkeep`;
 override with `IMGDIR=`).

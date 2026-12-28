@@ -1,7 +1,7 @@
 - [`wiki/Partition-layouts.md`](Partition-layouts): diagrams (Mermaid) of each device's full card: partitions, which OS owns them, which key boots what
 - `src/flash-dualboot.py`: builds the card (see Usage); one class per OS
 - `src/devices/<device>.json`: per-device data: image file names (with `*`), the
-  partitions copied from each image (by partition number), dtbs, key pins, filesystem UUIDs, which U-Boot is used
+  partitions copied from each image (by partition number), dtbs, key pins, filesystem UUIDs (used only when the image is missing), which U-Boot is used
   (`g350`, `rgb30`, `cubexx`, `r36s`; the R36S reuses the G350 layout and adds `panels` for `--panel` and
   `variants`: the fields that change on cards with an OS, here GPT with `android`)
 - `src/boot/<os>.<bootmode>.cmd`: each OS's U-Boot commands in the shared boot script

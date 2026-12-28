@@ -4,6 +4,19 @@ Newest first. Not every version has a git tag; those before V0.6.1 were numbered
 afterwards. Trivial commits (link fixes, formatting, notes only) are left out. Test
 results are as of each commit.
 
+## V0.6.16 (2026-12-28)
+
+- **G350 and R36S: any ROCKNIX release works now.** ROCKNIX boots by filesystem UUID and each release has new
+  ones, but the script used those of one release: with another image it stopped at the very end with
+  `ROCKNIX boot UUID changed`, leaving a card on which ROCKNIX doesn't boot (build it again). It now
+  reads the UUIDs from the image; `--plan` shows a `NOTE:` when they differ from the JSON. The same
+  goes for AmberELEC. Tested on a G350 with `archr,darkos,rocknix` and ROCKNIX's 20261001 image:
+  ROCKNIX starts (Vol+), and so does Arch R (no key).
+- **dArkOS doesn't start from every SD card** (G350): on a 233GB card its screen stayed blank, while Arch R
+  and ROCKNIX started from that same card; it starts from a 128GB one. Its kernel started, but
+  didn't get as far as its root partition. If this happens, try another card.
+- `--plan` no longer warns that Arch R is untested on a G350.
+
 ## V0.6.15 (2026-12-27)
 
 - **Arch R never gets the Vol- key now** (G350 and R36S). While Vol- is held it shows "Exporting storage

@@ -37,6 +37,7 @@ import tempfile
 import time
 import types
 import urllib.request
+import uuid
 import zipfile
 import zlib
 from contextlib import contextmanager
@@ -247,6 +248,41 @@ def image_partitions(path: str) -> dict:
             first, last = struct.unpack_from("<QQ", e, 32)
             parts[i + 1] = (first, last - first + 1)
     return parts
+
+
+def image_uuid(image: str, start: int):
+    """UUID of the FAT32 or ext4 file system at a partition start (in sectors) inside an
+    image, written as blkid does; None for anything else. Needs no root."""
+    with open(image, "rb") as f:
+        f.seek(start * S)
+        head = f.read(2048)
+    if len(head) < 2048:
+        return None
+    if head[82:87] == b"FAT32":
+        vol = struct.unpack_from("<I", head, 67)[0]
+        return f"{vol >> 16:04X}-{vol & 0xFFFF:04X}"
+    if head[1024 + 56:1024 + 58] == b"\x53\xef":
+        return str(uuid.UUID(bytes=head[1024 + 104:1024 + 120]))
+    return None
+
+
+def load_uuids(uuids: dict, src: dict, images: dict, notes: list) -> dict:
+    """The JSON "uuids" (role -> file system UUID), with the image's own where the image is
+    present: every ROCKNIX release has new ones, and ROCKNIX boots by them."""
+    found = dict(uuids)
+    for o in ALL_OSES:
+        image = images.get(o.key, "")
+        if not os.path.isfile(image):
+            continue
+        for s, role in zip(src.get(o.key, ()), o.copied):
+            if role not in uuids:
+                continue
+            real = image_uuid(image, s.start)
+            if real and real != uuids[role]:
+                notes.append((o.key, f"{os.path.basename(image)} {role}: UUID {real} "
+                                     f"(the JSON says {uuids[role]}; using the image's)"))
+                found[role] = real
+    return found
 
 
 def load_src(o: str, image: str, entries: list, notes: list, copy: bool = False) -> tuple:
@@ -537,14 +573,16 @@ def load_device(key: str, imgdir: str) -> Device:
             if orig in d[k]:
                 d[k] = {o: d[k][orig], **d[k]}
     notes = []
+    src = {o: load_src(o, images.get(o, ""), parts, notes, o in d.get("copies", {}))
+           for o, parts in d["src"].items()}
+    uuids = load_uuids(d["uuids"], src, images, notes)
     dev = Device(key=key, **{**d,
         "all_os": tuple(d["all_os"]), "key_pins": tuple(d["key_pins"]),
         "uboot_sectors": tuple(d["uboot_sectors"]), "boot": tuple(d["boot"]),
         "extra_keys": tuple(d.get("extra_keys", ())),
         "env_src": tuple(d.get("env_src", ())),
         "images": images,
-        "src": {o: load_src(o, images.get(o, ""), parts, notes, o in d.get("copies", {}))
-                for o, parts in d["src"].items()},
+        "src": src, "uuids": uuids,
         "os_boot_ini": tuple(d["os_boot_ini"]), "unique_labels": tuple(d["unique_labels"]),
         "numbers": tuple(tuple(g) for g in d["numbers"]), "image_notes": tuple(notes)})
     for o in dev.all_os:

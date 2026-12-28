@@ -49,7 +49,7 @@ folder).
 
 | Device                                                                                      | OSes you can pick (`--os`)                        | Image that is **always** needed                                                       |
 | ------------------------------------------------------------------------------------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| **G350** (`--device g350`, the default)                                                     | `amberelec archr arkos darkos knulli mustardos rocknix` (`archr` tested with `darkos`) | **dArkOS G350**, even without `darkos` in `--os`. With `rocknix` or `archr`: **ROCKNIX** instead |
+| **G350** (`--device g350`, the default)                                                     | `amberelec archr arkos darkos knulli mustardos rocknix` (`archr` tested with `darkos` and `rocknix`) | **dArkOS G350**, even without `darkos` in `--os`. With `rocknix` or `archr`: **ROCKNIX** instead |
 | **RGB30** (`--device rgb30`, see [RGB30](RGB30))                                           | `arkos darkos knulli rocknix`                     | **knulli**, even without `knulli` in `--os`                                           |
 | **RG CubeXX** (`--device cubexx`, see [RG CubeXX](RG-CubeXX); ROCKNIX tested on Vol+, BaseOS without a frontend) | `baseos knulli mustardos rocknix`        | **knulli**, even without `knulli` in `--os`                                           |
 | **R36S** (`--device r36s`, see [R36S](R36S); original boards, `android` and `archr` untested) | `amberelec android archr darkos knulli rocknix` | **dArkOS R36**, even without `darkos` in `--os` (U-Boot and board dtbs) |
@@ -69,9 +69,9 @@ picked (`Images:`). The script reads the partitions to copy from each image's ow
 partition table, so a new release with different partition sizes still works; `--plan`
 shows a `NOTE:` line when they differ from the JSON. Older images can stay in `img/`;
 to use one, delete or move the newer one, or write its exact file name in the JSON.
-Things a new release could still break (paths inside the image, such as dtb names, and
-the filesystem UUIDs AmberELEC and ROCKNIX boot with on the G350) are checked during
-the real run, which stops with an error rather than build a card that won't boot.
+The filesystem UUIDs that AmberELEC and ROCKNIX boot with (G350, R36S) are read from the image
+in the same way. Things a new release could still break (paths inside the image, such as
+dtb names) are checked during the real run, which stops with an error rather than build a card that won't boot.
 
 ## Keys
 

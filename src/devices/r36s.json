@@ -67,7 +67,7 @@
     "knulli": "rk3326-r36s-linux.dtb",
     "rocknix": "rk3326-gameconsole-r36s.dtb"
   },
-  "_uuids": "filesystem UUIDs inside the images (checked after flashing; AmberELEC and ROCKNIX boot by them)",
+  "_uuids": "filesystem UUIDs inside the images (checked after flashing; AmberELEC and ROCKNIX boot by them). Read from the image when it is present; these are only the fallback",
   "uuids": {
     "AMB_BOOT": "1910-5621",
     "AMB_STOR": "7ab6cd9f-77f8-4d13-905e-aa8fc5baa800",

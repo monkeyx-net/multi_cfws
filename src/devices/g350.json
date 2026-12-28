@@ -56,7 +56,7 @@
     "knulli": "boot/rk3326-batlexp-linux.dtb",
     "rocknix": "rk3326-batlexp-g350.dtb"
   },
-  "_uuids": "filesystem UUIDs inside the images (checked after flashing; AmberELEC and ROCKNIX boot by them)",
+  "_uuids": "filesystem UUIDs inside the images (checked after flashing; AmberELEC and ROCKNIX boot by them). Read from the image when it is present; these are only the fallback",
   "uuids": {
     "AMB_BOOT": "1910-5621",
     "AMB_STOR": "7ab6cd9f-77f8-4d13-905e-aa8fc5baa800",
@@ -81,5 +81,5 @@
     ["ARC_BOOT", "ARC_ROOT", "ARC_STOR", "ARC_ROMS"]
   ],
   "_untested": "per boot mode: OSes not yet booted on a device that way (--plan warns); a boot rule can have its own list instead",
-  "untested": {"ini": ["knulli2"], "scr-g350": ["archr", "arkos", "knulli", "knulli2"]}
+  "untested": {"ini": ["knulli2"], "scr-g350": ["arkos", "knulli", "knulli2"]}
 }
