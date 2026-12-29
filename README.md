@@ -7,7 +7,7 @@ power-on to pick the OS.
 
 | Device | OSes (`--os`) | Per card | Image always needed |
 | --- | --- | --- | --- |
-| [G350](https://github.com/monkeyx-net/multi_cfws/wiki/G350) (RK3326) | `amberelec archr arkos darkos knulli mustardos rocknix` | 2–6 | dArkOS (with `rocknix` or `archr`: ROCKNIX instead) |
+| [G350](https://github.com/monkeyx-net/multi_cfws/wiki/G350) (RK3326) | `amberelec android archr arkos darkos knulli mustardos rocknix` | 2–6 | dArkOS (with `rocknix` or `archr`: ROCKNIX instead) |
 | [RGB30](https://github.com/monkeyx-net/multi_cfws/wiki/RGB30) (RK3566) | `arkos darkos knulli rocknix` | 2–4 | knulli |
 | [RG CubeXX](https://github.com/monkeyx-net/multi_cfws/wiki/RG-CubeXX) (H700) | `baseos knulli mustardos rocknix` | 2–3 | knulli |
 | [R36S](https://github.com/monkeyx-net/multi_cfws/wiki/R36S) (RK3326, original boards) | `amberelec android archr darkos knulli rocknix` | 2–6 | dArkOS R36 |
@@ -19,8 +19,9 @@ The "always needed" image supplies the card's U-Boot, even if you don't install 
 ArkOS on the G350 also needs the dArkOS image. The R36S always needs the dArkOS R36 image
 for its board dtbs: name your board with `--panel` (`--plan` lists them).
 
-`android` on the R36S is [andr36oid](https://github.com/andr36oid) (Android 11), untested on a
-device ([details](https://github.com/monkeyx-net/multi_cfws/wiki/R36S#android-andr36oid)).
+`android` is [andr36oid](https://github.com/andr36oid) (Android 11), tested on the G350
+with dArkOS, untested on the R36S
+([G350](https://github.com/monkeyx-net/multi_cfws/wiki/G350#android-andr36oid-on-the-g350): not with ArkOS and MustardOS; [R36S](https://github.com/monkeyx-net/multi_cfws/wiki/R36S#android-andr36oid)).
 Put its `-apps.zip` in `img/` too: RetroArch and the other emulators are in it.
 `archr` is [Arch R](https://github.com/archr-linux/Arch-R), also untested: its `clone` image on the
 [G350](https://github.com/monkeyx-net/multi_cfws/wiki/G350#arch-r-on-the-g350), its `original` one
@@ -113,6 +114,8 @@ sudo python3 src/flash-dualboot.py --os amberelec,darkos,mustardos --restore bac
   boards only; clones
   and soysauce boards read their volume keys differently.
 - **R36S with Arch R:** untested.
+- **G350 with Android (andr36oid):** `android,darkos` works; with `android,archr,rocknix`
+  Android and ROCKNIX start, Arch R doesn't yet (blank screen). AmberELEC and knulli untested there.
 - **R36S with Android (andr36oid):** untested, for every OS on the card (it needs a GPT card).
 - **Untested on a device:** the key picture at power-on and `--wait`, the L1/R1/L2 keys (except L1 on the R36S), `multiboot-next`, `multiboot-autoinstall`, `--pmamber`, `--frontend`, and
   backup/restore on a real card.

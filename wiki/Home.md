@@ -9,7 +9,7 @@ is the short version.
 - [Settings backup](Settings-backup): `--backup`, `--restore`
 - [Booting another OS once](Booting-another-OS-once): `multiboot-next`
 - [PortMaster autoinstall](PortMaster-autoinstall): `multiboot-autoinstall`, one port zip to every OS
-- [G350](G350): layout, ROCKNIX, Arch R, knulli, MustardOS, notes
+- [G350](G350): layout, ROCKNIX, Arch R, Android (andr36oid), knulli, MustardOS, notes
 - [ArkOS](ArkOS) (G350 and RGB30)
 - [RGB30](RGB30)
 - [RG CubeXX](RG-CubeXX): knulli, MustardOS, ROCKNIX, BaseOS

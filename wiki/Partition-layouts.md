@@ -10,7 +10,7 @@ share the remaining space, so they grow with the card.
 - [RGB30](#rgb30)
 - [RG CubeXX](#rg-cubexx)
 - [R36S](#r36s)
-- [R36S with Android](#r36s-with-android)
+- [R36S and G350 with Android](#r36s-and-g350-with-android)
 
 ## G350
 
@@ -203,10 +203,12 @@ flowchart LR
 - Arch R (untested) goes last: with all of the above p13 ARCHR FAT (256M), p14 ARCHR_ROOT ext4
   (6G), p15 ARCHR_STORAGE ext4 (8G), p16 ARCHR_ROMS exFAT (rest). It boots by label.
 
-## R36S with Android
+## R36S and G350 with Android
 
 GPT, 5 OSes, default dArkOS (128GB card; untested). Numbers are fixed and in another order than
 on the card: this is the order on the card. Without one of the OSes its numbers are unused.
+The G350 uses the same numbers; there `android,darkos` is tested, and Android and ROCKNIX of
+`android,archr,rocknix`.
 
 ```mermaid
 flowchart LR
@@ -220,7 +222,7 @@ flowchart LR
 
 | # | OS | Partition (GPT name if different) | Size |
 |---|---|---|---|
-| **p1** | shared | BOOTSEL FAT, `boot.ini`, `logo.bmp` (key picture), `logo-original.bmp`, `rg351mp-uboot.dtb` | 64M |
+| **p1** | shared | BOOTSEL FAT, `boot.ini`, `logo.bmp` (key picture), `logo-original.bmp` | 64M |
 | **p3** | AmberELEC | **GAMES** exFAT, roms (`AMBROMS`) | rest |
 | p14 | AmberELEC | AMBRELC FAT, boot | 2G |
 | p15 | AmberELEC | STORAGE ext4 (`AMBSTORAGE`) | 8G |

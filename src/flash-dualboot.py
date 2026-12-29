@@ -173,6 +173,7 @@ class Device:
     extra_keys: tuple = ()       # keys after Vol-/Vol+ for more OSes: {name, var, pins}
     copies: dict = field(default_factory=dict)   # os -> os it is a second copy of ("knulli2": "knulli")
     variants: dict = field(default_factory=dict)   # os -> fields replaced when it is selected
+                                 # ("oses": the only OSes it can share the card with)
     panels: dict = field(default_factory=dict)   # --panel: board dtb folders in an OS's image (R36S)
     key_source: str = "the gpio-keys node in rk3326-g350-linux.dtb"   # boot.ini comment
     extra_key_source: str = "rk3326-g350-linux.dtb"   # @KEY_DTB@ in keys.<mode>.extra.cmd
@@ -700,7 +701,7 @@ def usage() -> str:
         "             this script into DIR/<os>.tar.gz, then exit (read-only; no --os needed)",
         "  --restore DIR  put those settings back on the new card, for the --os that have one",
         f"  --wait SECONDS  pause (1 to {MAX_WAIT}) before the keys are read, to choose from the key picture",
-        "             (only on cards that show it: R36S, and G350 without archr or rocknix)",
+        "             (only on cards that show it: R36S, and G350 without archr or rocknix, or with android)",
         "  --pmamber  download the latest PortMaster release and install it in AmberELEC's roms/ports",
         "             (only with amberelec in --os; needs an internet connection)",
         f"  --frontend {'|'.join(FRONTENDS)}",
@@ -772,7 +773,11 @@ class Choices:
         # device's fields for the whole card.
         for o, fields in d.variants.items():
             if self.sel(o):
-                d = self.device = replace(d, **fields)
+                d = self.device = replace(d, **{k: v for k, v in fields.items() if k != "oses"})
+                bad = [osname(x) for x in self.user_os if x not in fields.get("oses", d.all_os)]
+                if bad:
+                    die(f"{osname(o)} can't share a {d.name} card with {', '.join(bad)} yet "
+                        f"(only with: {' '.join(x for x in fields['oses'] if x != o)})")
         for o, orig in d.copies.items():
             if self.sel(o) and not self.sel(orig):
                 die(f"{o} is a second {orig}: add {orig} to --os too")
@@ -875,8 +880,10 @@ class Choices:
 
     @property
     def android_profile(self) -> str:
-        """andr36oid's profile folder (on its BOOT) for the --panel board; "" if none."""
-        return self.device.opt("android", "profiles", {}).get(self.panel, "")
+        """andr36oid's profile folder (on its BOOT): the device's, or the --panel board's;
+        "" if none."""
+        return (self.device.opt("android", "profile", "")
+                or self.device.opt("android", "profiles", {}).get(self.panel, ""))
 
     @property
     def amb_p1(self) -> bool:
@@ -1134,7 +1141,7 @@ def layout_g350(c: Choices, lay: Layout):
 
 
 def layout_r36s_gpt(c: Choices, lay: Layout):
-    """GPT, for R36S cards with andr36oid: it finds its partitions by GPT name, except its
+    """GPT, for R36S and G350 cards with andr36oid: it finds its partitions by GPT name, except its
     games partition, which must be p7 (fstab: voldmanaged=sdcard1:7). Every partition has a
     fixed number, whatever is selected:
       p2 is never used: andr36oid's first-start script (andr36oid-firstresize.sh), which
@@ -2289,12 +2296,13 @@ class Android(OS):
              "status=none"])
 
     def prepare(self, c):
-        """The --panel board's dtb, as its flasher picks a profile, and an unpacked kernel."""
+        """The device's or --panel board's dtb, as its flasher picks a profile, and an
+        unpacked kernel."""
         dtb = c.dtb(self.key)
         with mounted(c, c.part("AND_BOOT"), "vfat", "andboot") as boot:
             for f in ("Image.gz", "ramdisk.uimg", f"{c.android_profile}/{dtb}"):
                 need_file(f"{boot}/{f}")
-            log(f"andr36oid: {dtb} from {c.android_profile} (--panel {c.panel})")
+            log(f"andr36oid: {dtb} from {c.android_profile}" + (f" (--panel {c.panel})" if c.panel else ""))
             shutil.copyfile(f"{boot}/{c.android_profile}/{dtb}", f"{boot}/{dtb}")
             with gzip.open(f"{boot}/Image.gz", "rb") as f:
                 kernel = f.read()
@@ -2834,9 +2842,9 @@ def show_plan(c: Choices):
         print(f"Panel:    {c.panel} ({p['dir']}/ in the {osname(p['os'])} image; its dtbs go to "
               f"{', '.join(osname(o) for o in p['for'] if c.sel(o))}"
               f"{' and ' if any(c.sel(o) for o in p['for']) else ''}p1)")
-    if c.panel and c.sel("android"):
-        print(f"Android:  {c.android_profile}/{c.dtb('android')} (its profile for this panel)")
     if c.sel("android"):
+        print(f"Android:  {c.android_profile}/{c.dtb('android')} (its profile for this "
+              f"{'panel' if c.panel else 'device'})")
         apps, why = android_apps(c)
         print("Apps:     " + (f"{os.path.basename(apps)}: its .apk files go to {AND_APPS_DIR}/ on p{c.n('AND_ROMS')}, "
                                "to install by hand in Android" if apps else f"not copied ({why})"))

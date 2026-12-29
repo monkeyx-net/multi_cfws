@@ -4,6 +4,20 @@ Newest first. Not every version has a git tag; those before V0.6.1 were numbered
 afterwards. Trivial commits (link fixes, formatting, notes only) are left out. Test
 results are as of each commit.
 
+## V0.6.18 (2026-12-29)
+
+- **G350: Android ([andr36oid](https://github.com/andr36oid)) as `--os android`**, together with dArkOS, AmberELEC, Arch R,
+  knulli and ROCKNIX (2 to 6 OSes; not with ArkOS, MustardOS or `knulli2`: the script says so). As on the
+  R36S the card is GPT and Android's apps are installed by hand. **Tested on a G350: a card with `android,darkos`
+  works**, and of `android,archr,rocknix` Android and ROCKNIX start (with dArkOS's U-Boot and a newer BL31, as on
+  the R36S). **Arch R doesn't start there yet**: blank screen. Controls, sound and Wi-Fi were not
+  checked one by one; AmberELEC and knulli are untested on such a card. andr36oid's users report that the
+  Fn button doesn't work on a G350 with its 2026-12-24 release.
+- **G350: the key picture (V0.6.17) doesn't show** on a card without AmberELEC: the screen stays blank until the OS
+  starts. Not solved: with dArkOS's `rg351mp-uboot.dtb` added to the first partition, nothing on the card started
+  (removing it fixed that).
+- The banner shows Arch R and andr36oid too.
+
 ## V0.6.17 (2026-12-28)
 
 - **Key picture at power-on** (R36S, and G350 without Arch R or ROCKNIX): instead of the dArkOS logo, the card

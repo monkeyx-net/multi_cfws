@@ -2,7 +2,7 @@
   "_doc": "G350 (RK3326). Image names, src offsets/sizes (sfdisk -d <image>), dtb paths and uuids are tied to specific image releases: re-check them when an image is updated.",
   "name": "G350",
   "soc": "RK3326",
-  "all_os": ["amberelec", "archr", "arkos", "darkos", "knulli", "knulli2", "mustardos", "rocknix"],
+  "all_os": ["amberelec", "android", "archr", "arkos", "darkos", "knulli", "knulli2", "mustardos", "rocknix"],
   "_copies": "second copies of an OS, to have two versions: same data as the original; image = the next newest file matching the original's pattern (or name one in images)",
   "copies": {"knulli2": "knulli"},
   "_key_pins": "Vol-, Vol+ (GPIO2_A1, GPIO2_A0); handed out in this order, then extra_keys",
@@ -13,6 +13,31 @@
                  {"name": "L2", "var": "l2", "pins": [106]}],
   "table": "mbr",
   "layout": "g350",
+  "_variants": "fields replaced on cards with that OS. android (andr36oid) needs GPT, with the R36S layout; oses: the only ones it can share the card with (ArkOS, MustardOS and knulli2 have no place in that layout). boot: dArkOS's U-Boot always, as andr36oid needs a Hardkernel one; for ROCKNIX's and Arch R's kernels with a newer BL31, as on the R36S: Arch R's image has the very one that works there (its ROCKNIX a image's), ROCKNIX's b image a 2023 one. Tested: android with darkos, without that BL31.",
+  "variants": {
+    "android": {
+      "table": "gpt",
+      "layout": "r36s-gpt",
+      "oses": ["amberelec", "android", "archr", "darkos", "knulli", "rocknix"],
+      "boot": [
+        {"if": "archr", "bootmode": "ini", "uboot_os": "darkos", "trust": {"os": "archr", "sectors": [24576, 32768]},
+         "untested": ["amberelec", "android", "archr", "darkos", "knulli", "rocknix"]},
+        {"if": "rocknix", "bootmode": "ini", "uboot_os": "darkos", "trust": {"os": "rocknix", "sectors": [24576, 32768]},
+         "untested": ["amberelec", "android", "archr", "darkos", "knulli", "rocknix"]},
+        {"bootmode": "ini", "uboot_os": "darkos"}
+      ],
+      "unique_labels": ["KNULLI", "SHARE", "EASYROMS", "BOOT", "ROOTFS"],
+      "untested": {"ini": ["amberelec", "knulli"]},
+      "numbers": [
+        ["DRK_ROMS", "DRK_BOOT", "DRK_ROOT"],
+        ["AMB_BOOT", "AMB_STOR", "AMB_ROMS"],
+        ["RNX_BOOT", "RNX_STOR", "RNX_ROMS"],
+        ["KNU_BOOT", "KNU_SHARE"],
+        ["AND_BOOT", "AND_SYS", "AND_VENDOR", "AND_META", "AND_MISC", "AND_CACHE", "AND_DATA", "AND_ROMS"],
+        ["ARC_BOOT", "ARC_ROOT", "ARC_STOR", "ARC_ROMS"]
+      ]
+    }
+  },
   "uboot_sectors": [64, 32768],
   "_boot": "first matching rule wins. ini: dArkOS's Hardkernel U-Boot 2017.09 runs boot.ini. scr-g350: ROCKNIX's mainline U-Boot runs boot.scr (the Hardkernel U-Boot crashes ROCKNIX's mainline kernel). Arch R has the same kind of kernel, so it uses ROCKNIX's U-Boot too, even without ROCKNIX on the card (dArkOS and Arch R's kernel start from it; its own U-Boot never has here).",
   "boot": [
@@ -23,6 +48,7 @@
   "_images": "file names in img/; * matches any text (the newest matching file, by modification time, is used); a plain name pins one file. Arch R: the clone build (the original one has no G350 dtb)",
   "images": {
     "amberelec": "AmberELEC-RG351MP.aarch64-*.img",
+    "android": "andr36oid-*.img",
     "archr": "ArchR-R36S.aarch64-*-clone.img",
     "arkos": "ArkOS_RG351MP_*.img",
     "darkos": "dArkOS_G350_*.img",
@@ -34,6 +60,12 @@
   "src": {
     "amberelec": [["p1", 32768, 4194304, "FAT AMBRELC 2G, UUID 1910-5621"],
                   ["p2", 4227072, 65536, "ext4 STORAGE 32M, UUID 7ab6cd9f-..."]],
+    "android": [["p1", 32768, 524288, "FAT BOOT 256M"],
+                ["p2", 1081344, 4619665, "erofs system 2.2G"],
+                ["p8", 557056, 327680, "erofs vendor 160M"],
+                ["p9", 884736, 32768, "ext4 metadata 16M"],
+                ["p10", 917504, 8192, "misc 4M"],
+                ["p11", 925696, 155648, "ext4 cache 76M"]],
     "archr": [["p1", 32768, 524288, "FAT ARCHR 256M"],
               ["p2", 557056, 12582912, "ext4 ARCHR_ROOT 6G"],
               ["p3", 13139968, 65536, "ext4 STORAGE 32M"]],
@@ -50,6 +82,7 @@
   "_dtb": "from each OS's boot.ini / extlinux.conf (AmberELEC: its extlinux/<dtb>.conf is used). ArkOS's own rk3326-rg351mp-linux.dtb drives the G350 panel wrong (white, then yellow screen; tested): it gets dArkOS's dtb, same 4.4.189 kernel tree.",
   "dtb": {
     "amberelec": "rk3326-rg351mp-linux.dtb",
+    "android": "rk3326-r36s-android.dtb",
     "archr": "dtbs/rk3326-batlexp-g350.dtb",
     "arkos": "rk3326-g350-linux.dtb",
     "darkos": "rk3326-g350-linux.dtb",
@@ -64,7 +97,9 @@
     "RNX_STOR": "b4434352-b41f-4bef-a8d9-d81a710453da"
   },
   "_os_opts": "per-OS settings for this device's images",
+  "_android": "profile: andr36oid's folder for this console on its BOOT; apps: the release's bundled apps, optional, copied to its games partition",
   "os_opts": {
+    "android": {"apps": "andr36oid-*-apps.zip", "profile": "Devices/G350"},
     "arkos": {"dtb_from_darkos": true},
     "knulli": {"boot_files": ["boot/linux", "boot/uInitrd"]}
   },

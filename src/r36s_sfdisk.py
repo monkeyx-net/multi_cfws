@@ -1,4 +1,4 @@
-"""Check the --plan layout of every R36S combination of 2-6 OSes, with each default, with
+"""Check the --plan layout of every R36S combination of 2-6 OSes, and every G350 one with andr36oid, with each default, with
 sfdisk on sparse 128GB files beside this script. No root. Prints the bad ones and their number:
     python3 src/r36s_sfdisk.py"""
 import itertools,subprocess,sys,os,re,json,tempfile
@@ -6,8 +6,8 @@ from concurrent.futures import ThreadPoolExecutor
 S=os.path.dirname(os.path.abspath(sys.argv[0])); open(S+"/card128","ab").truncate(128*10**9); O=["amberelec","android","archr","darkos","knulli","rocknix"]
 PAN="R36S-V21 2024-12-18 2550"
 def go(a):
-    o,d=a
-    r=subprocess.run([sys.executable,S+"/flash-dualboot.py","--plan","--device","r36s","--os",",".join(o),"--default",d,"--panel",PAN,S+"/card128"],capture_output=True,text=True)
+    o,d,dev=a
+    r=subprocess.run([sys.executable,S+"/flash-dualboot.py","--plan","--device",dev,"--os",",".join(o),"--default",d,*(["--panel",PAN] if dev=="r36s" else []),S+"/card128"],capture_output=True,text=True)
     if r.returncode: return (o,d,r.stderr[-300:])
     t=r.stdout; sf=t.split("---- sfdisk script\n")[1].split("\n---- ")[0]; gpt="android" in o
     with tempfile.NamedTemporaryFile(dir=S) as f:
@@ -23,7 +23,10 @@ def go(a):
     if gpt and 2 in got: return (o,d,"p2")
     if "archr" in o and ("sysboot mmc 1:%x any 0x100000 /extlinux"%nums["ARC_BOOT"]) not in t: return (o,d,"branch")
     tr=re.search(r"^Trust:.*from (\S+)",t,re.M); tr=tr[1] if tr else ""
-    if ("ROCKNIX" in tr)!=("rocknix" in o) or ("ArchR" in tr)!=("archr" in o and "rocknix" not in o): return (o,d,"trust "+tr)
-jobs=[(list(o),d) for n in range(2,7) for o in itertools.combinations(O,n) for d in o]
+    if gpt and ("load mmc 1:8 ${kernel_addr_r} Image" not in t or nums["AND_ROMS"]!=7 or ("knulli" in o and (nums["KNU_BOOT"],nums["KNU_SHARE"])!=(4,5)) or ("amberelec" in o and nums["AMB_ROMS"]!=3)): return (o,d,"android")
+    want=next((n for k,n in ((("archr","ArchR"),("rocknix","ROCKNIX")) if dev=="g350" else (("rocknix","ROCKNIX"),("archr","ArchR"))) if k in o),"")
+    if not tr.startswith(want) or bool(tr)!=bool(want): return (o,d,"trust "+tr)
+jobs=[(list(o),d,"r36s") for n in range(2,7) for o in itertools.combinations(O,n) for d in o]
+jobs+=[(list(o),d,"g350") for n in range(2,7) for o in itertools.combinations(O,n) if "android" in o for d in o]
 with ThreadPoolExecutor(8) as p: res=[x for x in p.map(go,jobs) if x]
-print(len(jobs),"R36S plans; bad:",res[:4],len(res))
+print(len(jobs),"R36S and G350 android plans; bad:",res[:4],len(res))
